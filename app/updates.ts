@@ -13,7 +13,8 @@ const CHECK_MS = 4 * 60 * 60 * 1000
 type State = "idle" | "checking" | "downloading" | "ready"
 
 type Handlers = {
-	notify: (message: string) => void
+	/** Shows a message, and what clicking it does, if anything. */
+	notify: (message: string, onClick?: () => void) => void
 	/** The app is about to quit to install the update. */
 	onRestart: () => void
 }
@@ -26,6 +27,8 @@ export class Updates {
 	version: string | null = null
 	/** Whether the user asked, and so wants to hear how it went. */
 	asked = false
+	/** Whether to install as soon as the download is done. */
+	wanted = false
 
 	constructor(handlers: Handlers) {
 		this.handlers = handlers
@@ -36,26 +39,40 @@ export class Updates {
 		this.updater.on("update-available", (info) => {
 			this.state = "downloading"
 			this.version = info.version
-			this.answer(`Downloading NTS Desktop ${info.version}`)
+			this.answer(
+				`Downloading NTS Desktop ${info.version}. Click here to install it and restart as soon as it's ready.`,
+				() => this.install(),
+			)
 		})
 		this.updater.on("update-not-available", (info) => {
 			this.state = "idle"
+			this.wanted = false
 			this.answer(`You have the latest version of NTS Desktop (${info.version})`)
 		})
 		this.updater.on("update-downloaded", (info) => {
 			this.state = "ready"
 			this.version = info.version
 			this.asked = false
+			if (this.wanted) {
+				this.restart()
+				return
+			}
 			this.handlers.notify(
-				`NTS Desktop ${info.version} is ready. It installs when you quit, or pick Restart to Update from the NTS menu.`,
+				`NTS Desktop ${info.version} is ready. Click here to install it and restart, or it installs when you quit.`,
+				() => this.install(),
 			)
 		})
 		this.updater.on("error", (err) => {
 			// Offline, or no release yet: try again at the next check.
 			console.warn("Could not update:", err.message)
+			const failed = this.wanted || this.asked
 			this.state = "idle"
 			this.version = null
-			this.answer("Could not check for updates. Try again later.")
+			this.wanted = false
+			this.asked = false
+			if (failed) {
+				this.handlers.notify("Could not update NTS Desktop. Try again later.")
+			}
 		})
 	}
 
@@ -77,6 +94,17 @@ export class Updates {
 		}
 	}
 
+	/** One click to update: restarts now, or once the download is done. */
+	install() {
+		if (this.state === "ready") {
+			this.restart()
+			return
+		}
+		this.wanted = true
+		// From an old notification, after a download that failed.
+		void this.check(true)
+	}
+
 	/** Installs the downloaded update and opens the app again. */
 	restart() {
 		this.handlers.onRestart()
@@ -84,10 +112,10 @@ export class Updates {
 	}
 
 	/** Tells the user, once, if they asked. */
-	answer(message: string) {
+	answer(message: string, onClick?: () => void) {
 		if (this.asked) {
 			this.asked = false
-			this.handlers.notify(message)
+			this.handlers.notify(message, onClick)
 		}
 	}
 
@@ -102,9 +130,11 @@ export class Updates {
 				}
 			case "downloading":
 				return {
-					label: `Downloading ${this.version}...`,
-					enabled: false,
-					click: () => {},
+					label: this.wanted
+						? `Downloading ${this.version}, Then Restarting...`
+						: `Restart When ${this.version} Is Downloaded`,
+					enabled: !this.wanted,
+					click: () => this.install(),
 				}
 			default:
 				return {

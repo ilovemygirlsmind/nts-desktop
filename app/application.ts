@@ -313,7 +313,7 @@ export class NTSApplication {
 		// Only the installed app can update, not one run while developing.
 		if (this.production) {
 			this.updates = new Updates({
-				notify: (message) => this.showNotification(message),
+				notify: (message, onClick) => this.showNotification(message, onClick),
 				onRestart: () => {
 					this.quitting = true
 				},
@@ -1199,11 +1199,19 @@ export class NTSApplication {
 		this.openFile(filePaths[0])
 	}
 
-	showNotification(message: string) {
+	/** The last one that does something when clicked: kept, or it stops working. */
+	clickable: Notification | null = null
+
+	showNotification(message: string, onClick?: () => void) {
 		const notification = new Notification({
 			body: message,
 			silent: true,
 		})
+		if (onClick) {
+			notification.on("click", onClick)
+			this.clickable?.close()
+			this.clickable = notification
+		}
 		notification.show()
 	}
 

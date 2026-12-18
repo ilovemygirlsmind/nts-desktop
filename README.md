@@ -79,7 +79,8 @@ To build it, run `pnpm install` (with the pnpm version in `.tool-versions`) and
 `node scripts/build-windows.mjs`. The installer ends up in `bundle/`.
 
 It updates itself: a new version downloads in the background and installs when you
-quit, or with `Restart to Update` in the NTS icon's menu.
+quit. To have it right away, click the notification about it, or pick `Restart to
+Update` in the NTS icon's menu.
 
 #### Releasing
 
