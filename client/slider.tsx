@@ -1,9 +1,10 @@
-import { Children, useEffect, useState } from "react"
+import { Children, Fragment, useEffect, useState } from "react"
 import css from "./slider.module.css"
 
 type SliderProps = {
 	index: number
-	children: React.ReactElement[]
+	// Cards left out (null or false) take no room.
+	children: React.ReactNode
 	animate: boolean
 }
 
@@ -43,7 +44,8 @@ const time = 400
 
 export function Slider(props: SliderProps) {
 	const { index, children, animate } = props
-	const len = Children.count(children)
+	const slides = Children.toArray(children)
+	const len = slides.length
 	const [state, setState] = useState({
 		animate,
 		index,
@@ -81,9 +83,9 @@ export function Slider(props: SliderProps) {
 
 	return (
 		<div className={css.slider} style={style}>
-			{children}
-			{children}
-			{children}
+			{[0, 1, 2].map((copy) => (
+				<Fragment key={copy}>{slides}</Fragment>
+			))}
 		</div>
 	)
 }

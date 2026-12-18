@@ -7,7 +7,7 @@ import { PlayButton } from "./play"
 import css from "./mixtapes.module.css"
 
 // Scroll distance (wheel delta pixels) for the dial to turn one step.
-const WHEEL_STEP = 40
+const WHEEL_STEP = 70
 
 type Props = {
 	mixtapes: MixtapesState
@@ -29,7 +29,7 @@ export function Mixtapes(props: Props) {
 	)
 	const current: Mixtape | undefined = list[index]
 
-	// The dial keeps a running count of steps instead of the plain index, so
+	// The pointer keeps a running count of steps instead of the plain index, so
 	// going from the last mixtape to the first turns one step forward instead of
 	// spinning all the way back.
 	const [steps, setSteps] = useState(index)
@@ -98,7 +98,6 @@ export function Mixtapes(props: Props) {
 	return (
 		<div
 			className={classnames(css.mixtapes, playing && css.playing)}
-			style={{ background: current.color }}
 			onWheel={handleWheel}
 		>
 			<button type="button" className={css.header} onClick={toggle}>
@@ -110,37 +109,43 @@ export function Mixtapes(props: Props) {
 			</button>
 
 			<div className={css.dial}>
-				<div className={css.pointer} />
-				<div
-					className={css.ring}
-					style={{ transform: `rotate(${-steps * angle}deg)` }}
-				>
-					{list.map(function (mixtape, idx) {
-						const active = idx === index
-						return (
-							<button
-								type="button"
-								key={mixtape.alias}
-								title={mixtape.title}
-								className={classnames(css.icon, active && css.active)}
-								style={{
-									transform: `rotate(${idx * angle}deg) translateY(-5.6rem)`,
-								}}
-								onClick={() => (active ? toggle() : onSelect(mixtape.alias))}
-							>
-								<img
-									src={active ? mixtape.iconBlack : mixtape.icon}
-									style={{ transform: `rotate(${(steps - idx) * angle}deg)` }}
-									draggable={false}
-								/>
-							</button>
-						)
-					})}
+				{/* The icons stay put, like the markings on a radio; the knob in
+				    the middle turns its notch to the selected one. */}
+				<div className={css.knob}>
+					{/* Only the notch turns, so the knob's shadow stays put. */}
+					<div
+						className={css.turn}
+						style={{ transform: `rotate(${steps * angle}deg)` }}
+					>
+						<div className={css.notch} />
+					</div>
 				</div>
-				<div className={css.center}>
-					<div className={css.title}>{current.title}</div>
-					<div className={css.subtitle}>{current.subtitle}</div>
+				{list.map(function (mixtape, idx) {
+					const active = idx === index
+					return (
+						<button
+							type="button"
+							key={mixtape.alias}
+							title={mixtape.title}
+							className={classnames(css.icon, active && css.active)}
+							style={{
+								transform: `rotate(${idx * angle}deg) translateY(-5.6rem) rotate(${-idx * angle}deg)`,
+								...(active ? { background: mixtape.color } : {}),
+							}}
+							onClick={() => (active ? toggle() : onSelect(mixtape.alias))}
+						>
+							<img src={mixtape.icon} draggable={false} />
+						</button>
+					)
+				})}
+			</div>
+
+			{/* Sized like the live cards' footer: the name in a box, bottom left. */}
+			<div className={css.footer}>
+				<div className={css.description}>
+					<span>{current.subtitle}</span>
 				</div>
+				<span className={css.name}>{current.title}</span>
 			</div>
 		</div>
 	)

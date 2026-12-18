@@ -29,13 +29,14 @@ export function Help(props: Props) {
 			</p>
 			<p>
 				To play a show from the archive, drag the link from your browser to the
-				menubar icon. A webloc file will work too.
+				menubar icon or onto this window. A webloc file will work too. Its card
+				appears after Infinite Mixtapes.
 			</p>
 			<p>
-				Scroll down on a card, click the tab at the bottom, or press T to open the
-				tracklist (and the controls for archive shows). Scroll back up or press Esc
-				to return. The Spotify, YouTube and Bandcamp buttons on a track search for it
-				there.
+				Scroll down on a card, click the tab at the bottom of a show, or press T to
+				open the tracklist (and the controls for archive shows). Scroll back up or
+				press Esc to return. The Spotify, YouTube and Bandcamp buttons on a track
+				search for it there.
 			</p>
 			<p>Click a track in the tracklist to copy the information to the clipboard.</p>
 		</div>

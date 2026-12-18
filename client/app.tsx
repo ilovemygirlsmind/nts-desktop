@@ -51,7 +51,6 @@ const indexToChannel: Channel[] = [1, 2, "mixtape", "show"]
 
 // How long the dial has to rest after scrolling before its mixtape loads.
 const DIAL_SETTLE_MS = 350
-const cards = indexToChannel.length
 
 export function App() {
 	const [route, setRoute] = useState<"app" | "login">("app")
@@ -173,12 +172,51 @@ export function NTS() {
 		[index],
 	)
 
-	const next = useCallback(function () {
-		setIndex((idx) => (idx + 1) % cards)
-	}, [])
+	// The episode card is only there once an episode has been loaded.
+	const cards = show ? indexToChannel.length : indexToChannel.length - 1
+	const next = useCallback(
+		function () {
+			setIndex((idx) => (idx + 1) % cards)
+		},
+		[cards],
+	)
 
-	const prev = useCallback(function () {
-		setIndex((idx) => (cards + idx - 1) % cards)
+	const prev = useCallback(
+		function () {
+			setIndex((idx) => (cards + idx - 1) % cards)
+		},
+		[cards],
+	)
+
+	// Drop an episode link (or a webloc file) anywhere on the window to load
+	// it, as on the menu bar logo. Without this, Electron would navigate the
+	// window to a dropped link.
+	useEffect(function () {
+		function over(evt: DragEvent) {
+			evt.preventDefault()
+		}
+		function drop(evt: DragEvent) {
+			evt.preventDefault()
+			const data = evt.dataTransfer
+			const file = data?.files[0]
+			if (file) {
+				electron.send("drop-file", electron.pathForFile(file))
+				return
+			}
+			const url = (data?.getData("text/uri-list") || data?.getData("text/plain"))
+				?.split("\n")
+				.find((line) => line && !line.startsWith("#"))
+				?.trim()
+			if (url) {
+				electron.send("drop-url", url)
+			}
+		}
+		window.addEventListener("dragover", over)
+		window.addEventListener("drop", drop)
+		return function () {
+			window.removeEventListener("dragover", over)
+			window.removeEventListener("drop", drop)
+		}
 	}, [])
 
 	const togglePlaying = useCallback(
@@ -242,7 +280,12 @@ export function NTS() {
 				playing: playing === "mixtape",
 				// For the menu bar song: its name, icon and track feed.
 				current: heard
-					? { title: heard.title, icon: heard.icon, stream: heard.stream }
+					? {
+							title: heard.title,
+							icon: heard.icon,
+							stream: heard.stream,
+							color: heard.color,
+						}
 					: null,
 			})
 		},
@@ -453,8 +496,9 @@ export function NTS() {
 	})
 
 	// Clicking the NTS logo while the window is open from 1, 2 or the song:
-	// scroll back up from a tracklist (after which the next click closes), or
-	// otherwise a quick dim and back to show the click landed (a placeholder).
+	// scroll back up from a tracklist (after which the next click closes),
+	// close if it's on the 1 or 2 photo, or otherwise a quick dim and back to
+	// show the click landed (a placeholder).
 	useEvent(
 		"logo-click",
 		function () {
@@ -464,12 +508,16 @@ export function NTS() {
 				electron.send("logo-scrolled")
 				return
 			}
+			if (index === channelToIndex[1] || index === channelToIndex[2]) {
+				electron.send("close")
+				return
+			}
 			document.body.animate([{ opacity: 1 }, { opacity: 0.55 }, { opacity: 1 }], {
 				duration: 240,
 				easing: "ease-out",
 			})
 		},
-		[panel],
+		[panel, index],
 	)
 
 	useEvent("open", async function () {
@@ -576,20 +624,22 @@ export function NTS() {
 							onStop={stopAll}
 						/>
 					</Slide>
-					<Slide>
-						<Show
-							open={panel === "show"}
-							onOpenChange={(open) => handlePanel("show", open)}
-							corner={show ? corner("show") : undefined}
-							show={show}
-							onPlay={() => setPlaying("show")}
-							onStop={stopAll}
-							onSeek={seek}
-							playing={playing === "show"}
-							duration={duration}
-							position={position}
-						/>
-					</Slide>
+					{show && (
+						<Slide>
+							<Show
+								open={panel === "show"}
+								onOpenChange={(open) => handlePanel("show", open)}
+								corner={show ? corner("show") : undefined}
+								show={show}
+								onPlay={() => setPlaying("show")}
+								onStop={stopAll}
+								onSeek={seek}
+								playing={playing === "show"}
+								duration={duration}
+								position={position}
+							/>
+						</Slide>
+					)}
 				</Slider>
 			</SheetMotion.Provider>
 			{/* The side chevrons belong to the cards, not over a tracklist. */}

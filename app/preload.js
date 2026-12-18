@@ -1,4 +1,4 @@
-const { contextBridge, ipcRenderer } = require("electron")
+const { contextBridge, ipcRenderer, webUtils } = require("electron")
 
 contextBridge.exposeInMainWorld("electron", {
 	once: function (...args) {
@@ -20,5 +20,9 @@ contextBridge.exposeInMainWorld("electron", {
 	},
 	invoke(...args) {
 		return ipcRenderer.invoke(...args)
+	},
+	// A dropped file's path on disk (File.path is gone in recent Electron).
+	pathForFile(file) {
+		return webUtils.getPathForFile(file)
 	},
 })

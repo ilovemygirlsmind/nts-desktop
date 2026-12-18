@@ -8,6 +8,7 @@ interface Electron {
 	removeAllListeners(name: string): void
 	send(name: string, ...args: any[]): void
 	invoke(name: string, ...args: any[]): Promise<any>
+	pathForFile(file: File): string
 }
 
 // @ts-expect-error

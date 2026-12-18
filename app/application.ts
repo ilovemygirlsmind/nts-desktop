@@ -16,6 +16,7 @@ import {
 	globalShortcut,
 	ipcMain,
 	nativeImage,
+	nativeTheme,
 	shell,
 } from "electron"
 import serve from "electron-serve"
@@ -48,7 +49,13 @@ type MixtapeMenu = {
 	selected: string | null
 	playing: boolean
 	/** The selected mixtape: its name, white icon and stream URL. */
-	current?: { title: string; icon: string; stream: string } | null
+	current?: {
+		title: string
+		icon: string
+		stream: string
+		/** The mixtape card's colour, for its badge on the logo. */
+		color: string
+	} | null
 }
 
 type Live = 1 | 2
@@ -92,6 +99,12 @@ export class NTSApplication {
 		// Opened from here, a click closes the window. Opened from 1, 2 or the
 		// song, it stays open, so the click scrolls or nudges instead.
 		this.tray.on("click", () => {
+			// The mixtape's disc is still on the logo but something else is
+			// playing (or nothing): go back to the mixtape.
+			if (this.mixtapeDisc && this.playing !== "mixtape" && this.mixtapes.selected) {
+				this.window.webContents.send("play-mixtape", this.mixtapes.selected)
+				return
+			}
 			if (this.isOpen() && this.anchor !== this.tray) {
 				// Opened from 1, 2 or the song: the window scrolls back up from
 				// a tracklist, or nudges if it is on the photo already.
@@ -102,7 +115,19 @@ export class NTSApplication {
 				this.open()
 			}
 		})
-		this.tray.on("right-click", () => this.openMenu())
+		// With a mixtape's disc on the logo, a right-click takes it off (and
+		// stops the mixtape if it's playing); otherwise it opens the menu.
+		this.tray.on("right-click", () => {
+			if (this.mixtapeDisc) {
+				if (this.playing === "mixtape") {
+					this.window.webContents.send("play-mixtape", null)
+				}
+				this.mixtapeDisc = false
+				this.updateIcon()
+			} else {
+				this.openMenu()
+			}
+		})
 
 		// @ts-expect-error: only supported on macOS
 		this.tray.on("drop-text", (_evt: IpcMainEvent, url: string) => this.openURL(url))
@@ -110,6 +135,12 @@ export class NTSApplication {
 		// @ts-expect-error: only supported on macOS
 		this.tray.on("drop-files", (_evt: IpcMainEvent, files: string[]) =>
 			this.openFile(files[0]),
+		)
+
+		// Links and webloc files dropped anywhere on the window, as on the logo.
+		ipcMain.on("drop-url", (_evt: IpcMainEvent, url: string) => this.openURL(url))
+		ipcMain.on("drop-file", (_evt: IpcMainEvent, file: string) =>
+			this.openFile(file),
 		)
 
 		this.evts.on("error", (message: string) => this.showNotification(message))
@@ -137,9 +168,13 @@ export class NTSApplication {
 		)
 		ipcMain.on("mixtapes", (_evt: IpcMainEvent, mixtapes: MixtapeMenu) => {
 			this.mixtapes = mixtapes
-			// A different mixtape means a different track feed and icon.
+			// A different mixtape means a different track feed and badge.
 			this.syncSongs()
+			this.updateIcon()
 		})
+		// The mixtape badge is drawn in the menu bar's ink: redraw it when
+		// the look changes between light and dark.
+		nativeTheme.on("updated", () => this.updateIcon())
 		ipcMain.on("chat", (_evt: IpcMainEvent, channel: number) =>
 			this.openChat(channel),
 		)
@@ -271,6 +306,9 @@ export class NTSApplication {
 
 	handlePlaying(_evt: IpcMainEvent, channel: 1 | 2 | string | null) {
 		this.playing = channel
+		if (channel === "mixtape") {
+			this.mixtapeDisc = true
+		}
 		this.updateChannelButtons()
 		this.updateIcon()
 		this.syncSongs()
@@ -409,6 +447,9 @@ export class NTSApplication {
 					this.isOpen() &&
 					(this.playing === 1 || this.playing === 2 || this.playing === "mixtape")
 				) {
+					// The window answers to the song again, so the logo scrolls
+					// back up from the tracklist rather than closing.
+					this.anchor = tray
 					this.window.webContents.send("song-click", this.playing)
 				} else if (this.clickCloses()) {
 					this.close()
@@ -425,8 +466,8 @@ export class NTSApplication {
 		const track = this.playingTrack()
 		const stale = track?.stale ?? false
 		if (mixtape) {
-			// Option 6: the mixtape's icon, with its track when NTS has one,
-			// otherwise "Infinite Mixtapes" over the mixtape's name.
+			// The mixtape's track when NTS has one, otherwise "Infinite
+			// Mixtapes" over the mixtape's name. Its icon is on the logo.
 			const lines: [string, string] = track
 				? [track.artist || mixtape.title, track.title]
 				: ["Infinite Mixtapes", mixtape.title]
@@ -435,7 +476,7 @@ export class NTSApplication {
 					? `${mixtape.title}: click to show the mixtape, right-click for options`
 					: `${mixtape.title}, no track identified yet: click to show the mixtape`,
 			)
-			void this.drawSong(lines, false, mixtape.icon)
+			void this.drawSong(lines)
 			return
 		}
 		const lines: [string, string] = track
@@ -457,10 +498,10 @@ export class NTSApplication {
 	 * menu bar. A menu bar item's own text is a single line, so this uses an
 	 * image, drawn on a canvas in the (hidden) window.
 	 */
-	async drawSong(lines: [string, string], stale = false, icon?: string) {
+	async drawSong(lines: [string, string], stale = false) {
 		const drawing = ++this.songDrawing
 		const url: string = await this.window.webContents.executeJavaScript(
-			`(${drawSongLines.toString()})(${JSON.stringify(lines)}, ${JSON.stringify(this.songAlign)}, ${!this.songShorten}, ${JSON.stringify(this.songStyle)}, ${stale}, ${JSON.stringify(icon ?? null)})`,
+			`(${drawSongLines.toString()})(${JSON.stringify(lines)}, ${JSON.stringify(this.songAlign)}, ${!this.songShorten}, ${JSON.stringify(this.songStyle)}, ${stale})`,
 		)
 		if (drawing !== this.songDrawing || !this.songTray) {
 			return
@@ -548,7 +589,26 @@ export class NTSApplication {
 		await this.syncPreferences()
 	}
 
+	/**
+	 * Whether the logo carries the mixtape's disc. It goes on when a mixtape
+	 * plays and stays (without its colour) while 1 or 2 plays, until a
+	 * right-click on the logo takes it off.
+	 */
+	mixtapeDisc = false
+
+	// Each drawing of the logo gets a number, so a slow mixtape badge can't
+	// replace a newer logo.
+	iconDrawing = 0
+
 	updateIcon() {
+		const drawing = ++this.iconDrawing
+		// A mixtape gets its disc on the logo: there is no button for it. In
+		// its colour while it plays, outlined like the 1 and 2 buttons when not.
+		const mixtape = this.mixtapeDisc ? this.mixtapes.current : null
+		if (mixtape) {
+			void this.drawMixtapeBadge(mixtape, this.playing === "mixtape", drawing)
+			return
+		}
 		// With the 1 and 2 buttons in the menu bar, the logo stays plain. Without
 		// them, it gets the channel badge so you can still see what's playing.
 		const showBadge =
@@ -559,6 +619,39 @@ export class NTSApplication {
 				? makeBadgeIcon(this.playing === 1 ? menubarBadgeOne : menubarBadgeTwo)
 				: makeIcon(),
 		)
+	}
+
+	/**
+	 * The NTS logo with the playing mixtape's disc before the N: its icon in
+	 * white on a disc of its card's colour (see drawLogoBadge). A coloured
+	 * image can't be a template image (macOS inks those itself), so the
+	 * letters are drawn in the menu bar's own ink, black or white.
+	 */
+	async drawMixtapeBadge(
+		mixtape: { icon: string; color: string },
+		playing: boolean,
+		drawing: number,
+	) {
+		const ink = nativeTheme.shouldUseDarkColors ? "white" : "black"
+		const logo = logoAlpha()
+		let url: string | null = null
+		try {
+			url = await this.window.webContents.executeJavaScript(
+				`(${drawLogoBadge.toString()})(${JSON.stringify(logo)}, ${JSON.stringify(mixtape.icon)}, ${JSON.stringify(playing ? mixtape.color : null)}, ${JSON.stringify(ink)})`,
+			)
+		} catch {
+			// Couldn't draw it: the plain logo below.
+		}
+		if (drawing !== this.iconDrawing) {
+			return
+		}
+		if (!url) {
+			setTrayImage(this.tray, makeIcon())
+			return
+		}
+		const image = nativeImage.createEmpty()
+		image.addRepresentation({ scaleFactor: 2, dataURL: url })
+		setTrayImage(this.tray, image)
 	}
 
 	/** Opens the window under a menu bar item (the NTS logo by default). */
@@ -935,6 +1028,147 @@ function channelIcon(channel: 1 | 2, playing: boolean): NativeImage {
 }
 
 /**
+ * The NTS letters at 17pt (2x), as their alpha only, for drawLogoBadge: the
+ * window's content security policy doesn't let it load the logo as an image.
+ */
+let logoCoverage: { width: number; height: number; alpha: string } | null = null
+function logoAlpha() {
+	if (!logoCoverage) {
+		const height = 34
+		const crop = { x: 34, y: 47, width: 236, height: 204 }
+		const width = Math.round((height * crop.width) / crop.height)
+		const bitmap = nativeImage
+			.createFromPath(path.resolve(__dirname, menubar))
+			.crop(crop)
+			.resize({ width, height, quality: "best" })
+			.toBitmap()
+		const alpha = Buffer.alloc(width * height)
+		for (let i = 0; i < alpha.length; i++) {
+			alpha[i] = bitmap[i * 4 + 3]
+		}
+		logoCoverage = { width, height, alpha: alpha.toString("base64") }
+	}
+	return logoCoverage
+}
+
+/**
+ * Runs in the window: the NTS logo with a disc before the N, the size of the
+ * 1 and 2 buttons, at 2x, as a PNG data URL. The disc is the mixtape's colour
+ * with its icon in white, and a gap is cut out of the N around it. The letters are in
+ * the given ink. A colour too close to the menu bar's own (like Labyrinth's
+ * near black in dark mode) gets a thin ring in the ink.
+ */
+async function drawLogoBadge(
+	logo: { width: number; height: number; alpha: string },
+	icon: string,
+	color: string | null,
+	ink: string,
+): Promise<string> {
+	let iconImage: HTMLImageElement | null = null
+	try {
+		const img = new Image()
+		img.crossOrigin = "anonymous"
+		img.src = icon
+		await img.decode()
+		iconImage = img
+	} catch {
+		// No icon then: just the coloured circle.
+	}
+
+	// In pixels at 2x: a disc as wide as the 1 and 2 buttons' outlines
+	// (18.8pt, logos/channel-icons.cjs), with a 1.5pt gap cut around it that
+	// reaches 2pt into the N.
+	const H = 44
+	const lh = logo.height
+	const lw = logo.width
+	const disc = 18.8
+	const cut = disc + 3
+	const cx = 19
+	const cy = H / 2
+	const lx = Math.round(cx + cut - 4)
+	const W = lx + lw
+	const top = (H - lh) / 2
+
+	const canvas = document.createElement("canvas")
+	canvas.width = W
+	canvas.height = H
+	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D
+	// The icon in one colour, 26px (13pt) in the middle of the disc.
+	const drawIcon = (fill: string) => {
+		if (!iconImage) {
+			return
+		}
+		const size = 26
+		const g = document.createElement("canvas")
+		g.width = size
+		g.height = size
+		const gx = g.getContext("2d") as CanvasRenderingContext2D
+		gx.drawImage(iconImage, 0, 0, size, size)
+		gx.globalCompositeOperation = "source-in"
+		gx.fillStyle = fill
+		gx.fillRect(0, 0, size, size)
+		ctx.drawImage(g, cx - size / 2, cy - size / 2)
+	}
+	// The letters, inked: only their coverage comes over from the logo.
+	const coverage = atob(logo.alpha)
+	const pixels = ctx.createImageData(lw, lh)
+	for (let i = 0; i < lw * lh; i++) {
+		pixels.data[i * 4 + 3] = coverage.charCodeAt(i)
+	}
+	ctx.putImageData(pixels, lx, top)
+	ctx.globalCompositeOperation = "source-in"
+	ctx.fillStyle = ink
+	ctx.fillRect(0, 0, W, H)
+	// Clear room for the disc, then draw it.
+	ctx.globalCompositeOperation = "destination-out"
+	ctx.beginPath()
+	ctx.arc(cx, cy, cut, 0, Math.PI * 2)
+	ctx.fill()
+	ctx.globalCompositeOperation = "source-over"
+	if (color === null) {
+		// Not playing: an outline in the ink with the icon in the ink, like
+		// the 1 and 2 buttons when they're off.
+		ctx.strokeStyle = ink
+		ctx.lineWidth = 2.6
+		ctx.beginPath()
+		ctx.arc(cx, cy, disc - 1.3, 0, Math.PI * 2)
+		ctx.stroke()
+		drawIcon(ink)
+		return canvas.toDataURL("image/png")
+	}
+	ctx.fillStyle = color
+	ctx.beginPath()
+	ctx.arc(cx, cy, disc, 0, Math.PI * 2)
+	ctx.fill()
+
+	// How close the colour is to the menu bar (about #1e1e1e dark, #ececec
+	// light), by contrast ratio. The canvas turns any colour into #rrggbb.
+	const hex = String(ctx.fillStyle)
+	const luminance = (rgb: number[]) => {
+		const [r, g, b] = rgb.map((v) => {
+			const c = v / 255
+			return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+		})
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b
+	}
+	const own = luminance(
+		[1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16)),
+	)
+	const bar = ink === "white" ? luminance([30, 30, 30]) : luminance([236, 236, 236])
+	const contrast = (Math.max(own, bar) + 0.05) / (Math.min(own, bar) + 0.05)
+	if (contrast < 1.6) {
+		ctx.strokeStyle = ink
+		ctx.lineWidth = 1.6
+		ctx.beginPath()
+		ctx.arc(cx, cy, disc - 0.8, 0, Math.PI * 2)
+		ctx.stroke()
+	}
+
+	drawIcon("white")
+	return canvas.toDataURL("image/png")
+}
+
+/**
  * Runs in the window: draws two lines of small text, stacked, at 2x for retina,
  * and returns it as a PNG data URL. Black on transparent, so it can be a
  * template image that follows the menu bar's light or dark look.
@@ -945,7 +1179,6 @@ async function drawSongLines(
 	fullLength: boolean,
 	style: SongStyle,
 	stale = false,
-	icon: string | null = null,
 ): Promise<string> {
 	const scale = 2
 	const height = 22
@@ -988,22 +1221,6 @@ async function drawSongLines(
 	}
 	const { parts, baselines: base, gap, capBrackets } = styles[style] ?? styles.micro
 	await Promise.all(parts.map((part) => document.fonts.load(part.font)))
-
-	// A mixtape's icon goes in front of the text, 16pt square with a 5pt gap.
-	const iconSize = 16
-	const iconGap = 5
-	let iconImage: HTMLImageElement | null = null
-	if (icon) {
-		const img = new Image()
-		img.crossOrigin = "anonymous"
-		img.src = icon
-		try {
-			await img.decode()
-			iconImage = img
-		} catch {
-			// No icon then: just the text.
-		}
-	}
 
 	const canvas = document.createElement("canvas")
 	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D
@@ -1079,20 +1296,9 @@ async function drawSongLines(
 		oneLine ? widths[0] + gap + widths[1] : Math.max(...widths),
 	)
 
-	// The icon sits on the side the text is aligned to (one line counts as
-	// left aligned).
-	const iconRight = align === "right" && !oneLine
-	const iconRoom = iconImage ? iconSize + iconGap : 0
-	canvas.width = Math.max(1, iconRoom + width) * scale
+	canvas.width = Math.max(1, width) * scale
 	canvas.height = height * scale
 	ctx.scale(scale, scale)
-	if (iconImage) {
-		const x = iconRight ? width + iconGap : 0
-		ctx.drawImage(iconImage, x, (height - iconSize) / 2, iconSize, iconSize)
-	}
-	if (!iconRight) {
-		ctx.translate(iconRoom, 0)
-	}
 	ctx.fillStyle = "black"
 	// A template image's alpha is all the menu bar uses, so this draws the
 	// song faded in both light and dark mode.
@@ -1339,6 +1545,10 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 		{
 			label: "Open Favourites...",
 			click: () => application.openMyNTS(),
+		},
+		{
+			label: "Open Explore...",
+			click: () => application.openExplore(),
 		},
 		{ type: "separator" },
 		{
