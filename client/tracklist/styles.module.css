@@ -180,6 +180,7 @@
 	fill: transparent;
 	stroke: var(--ink);
 	stroke-width: 1.5;
+	stroke-linejoin: round;
 	transition: fill 150ms;
 }
 

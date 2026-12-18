@@ -205,6 +205,16 @@ function ServiceButtons(props: ServiceButtonsProps) {
 					<path className={css.markFill} d="M10 9v6l5.2-3z" />
 				</svg>
 			</button>
+			<button
+				type="button"
+				title="Find on Bandcamp"
+				onClick={(evt) => search(evt, "bandcamp")}
+			>
+				{/* Bandcamp's slanted parallelogram: an outline that fills in. */}
+				<svg viewBox="0 0 24 24" aria-hidden="true">
+					<path className={css.shape} d="M1.5 18 7.8 6h14.7l-6.3 12z" />
+				</svg>
+			</button>
 		</div>
 	)
 }

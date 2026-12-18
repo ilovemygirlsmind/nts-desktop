@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import "./global.css"
 
@@ -28,6 +28,7 @@ import { Mixtapes } from "./mixtapes"
 import { Notifications } from "./notifications"
 import { Offline } from "./offline"
 import { Player } from "./player"
+import { SheetMotion } from "./sheet"
 import { Show } from "./show"
 import { Slide, Slider } from "./slider"
 import { Soundcloud } from "./soundcloud"
@@ -135,11 +136,14 @@ export function NTS() {
 		setPanel((curr) => (open ? channel : curr === channel ? null : curr))
 	}, [])
 
-	// Switching cards always lands on the front of the next one.
+	// Switching cards lands on the front of the next one, unless the switch
+	// was asked to open its tracklist (clicking the song in the menu bar).
+	const openPanelAfterSwitch = useRef<Channel | null>(null)
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when the card changes
 	useEffect(
 		function () {
-			setPanel(null)
+			setPanel(openPanelAfterSwitch.current)
+			openPanelAfterSwitch.current = null
 		},
 		[index],
 	)
@@ -298,6 +302,71 @@ export function NTS() {
 		[isOffline],
 	)
 
+	// Clicking the song in the menu bar opens that channel's tracklist.
+	useEvent(
+		"show-tracklist",
+		function (channel: Stream) {
+			openPanelAfterSwitch.current = channel
+			setJumpToPanel(true)
+			setIndex(channelToIndex[channel])
+			setPanel(channel)
+		},
+		[],
+	)
+
+	// Opening from the song jumps straight to the tracklist, without the
+	// scroll animation; animate again once the window is up.
+	const [jumpToPanel, setJumpToPanel] = useState(false)
+	useEffect(
+		function () {
+			if (!jumpToPanel) {
+				return
+			}
+			const timer = setTimeout(() => setJumpToPanel(false), 600)
+			return () => clearTimeout(timer)
+		},
+		[jumpToPanel],
+	)
+
+	// Clicking the song in the menu bar while the window is open: go to that
+	// channel's tracklist, or close if it is already showing.
+	useEvent(
+		"song-click",
+		function (channel: 1 | 2) {
+			const idx = channelToIndex[channel]
+			if (index === idx && panel === channel) {
+				electron.send("close")
+				return
+			}
+			if (index !== idx) {
+				openPanelAfterSwitch.current = channel
+				setIndex(idx)
+			}
+			setPanel(channel)
+		},
+		[index, panel],
+	)
+
+	// Clicking the playing channel in the menu bar while the window is open: go
+	// back to its photo, or close if it is already showing.
+	useEvent(
+		"channel-click",
+		function (channel: 1 | 2) {
+			const idx = channelToIndex[channel]
+			if (index !== idx) {
+				setIndex(idx)
+			} else if (panel === channel) {
+				setPanel(null)
+			} else {
+				electron.send("close")
+			}
+		},
+		[index, panel],
+	)
+
+	// "Help" in the menu opens the help screen.
+	useEvent("show-help", () => setIsShowingHelp(true), [])
+
 	// Right-clicking the menu bar's 1 or 2 opens the window on that card.
 	useEvent(
 		"show-channel",
@@ -343,6 +412,15 @@ export function NTS() {
 		setIndex(channelToIndex.show)
 		setPosition(0)
 		setLooped(0)
+	})
+
+	// Clicking the NTS logo while the window is open from 1, 2 or the song: a
+	// quick dim and back, to show the click landed. A placeholder for now.
+	useEvent("nudge", function () {
+		document.body.animate([{ opacity: 1 }, { opacity: 0.55 }, { opacity: 1 }], {
+			duration: 240,
+			easing: "ease-out",
+		})
 	})
 
 	useEvent("open", async function () {
@@ -408,58 +486,60 @@ export function NTS() {
 	return (
 		<>
 			<Splash hide={!live.loading} />
-			<Slider index={index} animate={isOpen}>
-				<Slide>
-					<ChannelCard
-						info={live.data?.channel1}
-						channel={1}
-						open={panel === 1}
-						onOpenChange={(open) => handlePanel(1, open)}
-						corner={corner(1)}
-						playing={playing === 1}
-						onPlay={() => setPlaying(1)}
-						onStop={stopAll}
-						tracks={tracks1}
-					/>
-				</Slide>
-				<Slide>
-					<ChannelCard
-						info={live.data?.channel2}
-						channel={2}
-						open={panel === 2}
-						onOpenChange={(open) => handlePanel(2, open)}
-						corner={corner(2)}
-						playing={playing === 2}
-						onPlay={() => setPlaying(2)}
-						onStop={stopAll}
-						tracks={tracks2}
-					/>
-				</Slide>
-				<Slide>
-					<Mixtapes
-						mixtapes={mixtapes}
-						selected={mixtape?.alias ?? null}
-						onSelect={selectMixtape}
-						playing={playing === "mixtape"}
-						onPlay={() => setPlaying("mixtape")}
-						onStop={stopAll}
-					/>
-				</Slide>
-				<Slide>
-					<Show
-						open={panel === "show"}
-						onOpenChange={(open) => handlePanel("show", open)}
-						corner={show ? corner("show") : undefined}
-						show={show}
-						onPlay={() => setPlaying("show")}
-						onStop={stopAll}
-						onSeek={seek}
-						playing={playing === "show"}
-						duration={duration}
-						position={position}
-					/>
-				</Slide>
-			</Slider>
+			<SheetMotion.Provider value={isOpen && !jumpToPanel}>
+				<Slider index={index} animate={isOpen && !jumpToPanel}>
+					<Slide>
+						<ChannelCard
+							info={live.data?.channel1}
+							channel={1}
+							open={panel === 1}
+							onOpenChange={(open) => handlePanel(1, open)}
+							corner={corner(1)}
+							playing={playing === 1}
+							onPlay={() => setPlaying(1)}
+							onStop={stopAll}
+							tracks={tracks1}
+						/>
+					</Slide>
+					<Slide>
+						<ChannelCard
+							info={live.data?.channel2}
+							channel={2}
+							open={panel === 2}
+							onOpenChange={(open) => handlePanel(2, open)}
+							corner={corner(2)}
+							playing={playing === 2}
+							onPlay={() => setPlaying(2)}
+							onStop={stopAll}
+							tracks={tracks2}
+						/>
+					</Slide>
+					<Slide>
+						<Mixtapes
+							mixtapes={mixtapes}
+							selected={mixtape?.alias ?? null}
+							onSelect={selectMixtape}
+							playing={playing === "mixtape"}
+							onPlay={() => setPlaying("mixtape")}
+							onStop={stopAll}
+						/>
+					</Slide>
+					<Slide>
+						<Show
+							open={panel === "show"}
+							onOpenChange={(open) => handlePanel("show", open)}
+							corner={show ? corner("show") : undefined}
+							show={show}
+							onPlay={() => setPlaying("show")}
+							onStop={stopAll}
+							onSeek={seek}
+							playing={playing === "show"}
+							duration={duration}
+							position={position}
+						/>
+					</Slide>
+				</Slider>
+			</SheetMotion.Provider>
 			<button type="button" onClick={prev} className={css.prev}>
 				<Arrow direction="left" />
 			</button>

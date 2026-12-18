@@ -1,5 +1,5 @@
 import classnames from "classnames"
-import { type ReactNode, useEffect, useRef } from "react"
+import { type ReactNode, createContext, useContext, useEffect, useRef } from "react"
 
 import css from "./sheet.module.css"
 
@@ -23,10 +23,17 @@ type Props = {
  * the panel, never in between, and the panel opens and closes from the
  * outside too (tab, button, keyboard).
  */
+/**
+ * Whether sheets animate opening and closing. Off while the window is hidden
+ * or just opening, so it appears already on the tracklist.
+ */
+export const SheetMotion = createContext(true)
+
 export function Sheet(props: Props) {
 	const { front, title, panel, tab, open, onOpenChange, corner } = props
 	const ref = useRef<HTMLDivElement>(null)
 	const hasPanel = panel !== null
+	const animate = useContext(SheetMotion)
 
 	// Follow the open state. The slider renders every card more than once, and
 	// this keeps all copies in step.
@@ -38,10 +45,10 @@ export function Sheet(props: Props) {
 			}
 			const top = open && hasPanel ? el.clientHeight : 0
 			if (Math.abs(el.scrollTop - top) > 1) {
-				el.scrollTo({ top, behavior: "smooth" })
+				el.scrollTo({ top, behavior: animate ? "smooth" : "instant" })
 			}
 		},
-		[open, hasPanel],
+		[open, hasPanel, animate],
 	)
 
 	// Report when the user scrolls the panel open or closed.

@@ -6,6 +6,7 @@ import {
 	BrowserWindow,
 	type IpcMainEvent,
 	Menu,
+	type MenuItemConstructorOptions,
 	type NativeImage,
 	Notification,
 	Tray,
@@ -21,6 +22,7 @@ import serve from "electron-serve"
 import * as credentials from "./credentials"
 import * as history from "./history"
 import { NTSLiveTracks } from "./live-tracks"
+import { isOpenAtLogin, setOpenAtLogin } from "./login-item"
 import * as preferences from "./preferences"
 import { show } from "./show"
 
@@ -28,14 +30,14 @@ import channelOnePlaying from "../logos/channel-1-playing.png"
 import channelOne from "../logos/channel-1.png"
 import channelTwoPlaying from "../logos/channel-2-playing.png"
 import channelTwo from "../logos/channel-2.png"
-import menubarOne from "../logos/menu-one.png"
-import menubarTwo from "../logos/menu-two.png"
+import menubarBadgeOne from "../logos/menu-badge-1.png"
+import menubarBadgeTwo from "../logos/menu-badge-2.png"
 import menubar from "../logos/menu.png"
 
 const loadURL = serve({ directory: "client" })
 
 export type TrackSearch = {
-	service: "spotify" | "youtube"
+	service: "spotify" | "youtube" | "bandcamp"
 	artist: string
 	title: string
 }
@@ -63,6 +65,9 @@ export class NTSApplication {
 	// Now-playing extras, both off by default.
 	notifySongs = false
 	menuBarSong = false
+	songAlign: "left" | "right" = "right"
+	songShorten = false
+	songStyle: SongStyle = "univers"
 	// The song last shown, so a notification only fires when it changes.
 	currentSong: string | null = null
 	// The menu bar item showing the current song, when that's switched on.
@@ -78,7 +83,20 @@ export class NTSApplication {
 	}
 
 	async init() {
-		this.tray.on("click", () => this.toggle())
+		this.window.on("blur", () => this.handleBlur())
+		this.watchTray(this.tray)
+		this.tray.setToolTip("NTS: click to open, right-click for the menu")
+		// Opened from here, a click closes the window. Opened from 1, 2 or the
+		// song, it stays open and nudges, so the click doesn't go unnoticed.
+		this.tray.on("click", () => {
+			if (this.isOpen() && this.anchor !== this.tray) {
+				this.window.webContents.send("nudge")
+			} else if (this.clickCloses()) {
+				this.close()
+			} else {
+				this.open()
+			}
+		})
 		this.tray.on("right-click", () => this.openMenu())
 
 		// @ts-expect-error: only supported on macOS
@@ -134,6 +152,12 @@ export class NTSApplication {
 		}
 		this.notifySongs = prefs.notifySongs === true
 		this.menuBarSong = prefs.menuBarSong === true
+		this.songAlign = prefs.songAlign === "left" ? "left" : "right"
+		this.songShorten = prefs.songShorten === true
+		this.songStyle =
+			prefs.songStyle === "micro" || prefs.songStyle === "line"
+				? prefs.songStyle
+				: "univers"
 
 		setTimeout(() => app.dock.hide(), 1500)
 		await this.liveTracks.init()
@@ -158,7 +182,21 @@ export class NTSApplication {
 		return this.window.isVisible()
 	}
 
+	/** When the window last closed, to tell a toggle click from a fresh one. */
+	closedAt = 0
+
+	/**
+	 * Whether a click on a menu bar item should close the window. Clicking the
+	 * menu bar takes focus from the window, which closes itself on blur just
+	 * before the click arrives: that click was meant to close it too.
+	 */
+	clickCloses() {
+		return this.isOpen() || Date.now() - this.closedAt < 400
+	}
+
 	close() {
+		this.closedAt = Date.now()
+		this.closeOnBlur = false
 		this.window.webContents.send("close")
 		setTimeout(() => this.window.hide(), 10)
 		// Keep listening for songs while the now-playing extras need them.
@@ -167,10 +205,55 @@ export class NTSApplication {
 		}
 	}
 
+	/** Whether losing focus should close the window (it is open and settled). */
+	closeOnBlur = false
+	/** When a menu bar item was last pressed. */
+	trayPressAt = 0
+
+	/** Whether the pointer is over one of our menu bar items. */
+	overTray = false
+	/** The menu bar item the window last opened under. */
+	anchor: Tray | null = null
+
+	/** Notes a press on one of our menu bar items: see handleBlur. */
+	pressTray() {
+		this.trayPressAt = Date.now()
+	}
+
+	/**
+	 * Follows the pointer and presses on a menu bar item, so that losing focus
+	 * to it (with either button) doesn't close the window: see handleBlur.
+	 */
+	watchTray(tray: Tray) {
+		tray.on("mouse-down", () => this.pressTray())
+		tray.on("mouse-enter", () => {
+			this.overTray = true
+		})
+		tray.on("mouse-leave", () => {
+			this.overTray = false
+		})
+	}
+
+	/**
+	 * The window closes when it loses focus. Pressing one of our own menu bar
+	 * items also takes focus, just before its click arrives, and that click may
+	 * want the window to stay open (to scroll it), so wait a moment and keep it
+	 * open if the press was ours: the click decides.
+	 */
 	handleBlur() {
-		if (!this.window.webContents.isDevToolsOpened()) {
-			this.close()
+		if (!this.closeOnBlur || this.window.webContents.isDevToolsOpened()) {
+			return
 		}
+		setTimeout(() => {
+			if (!this.isOpen()) {
+				return
+			}
+			if (this.overTray || Date.now() - this.trayPressAt < 600) {
+				this.window.focus()
+				return
+			}
+			this.close()
+		}, 150)
 	}
 
 	handlePlaying(_evt: IpcMainEvent, channel: 1 | 2 | string | null) {
@@ -256,9 +339,25 @@ export class NTSApplication {
 		if (!this.songTray) {
 			const tray = new Tray(nativeImage.createEmpty())
 			tray.setIgnoreDoubleClickEvents(true)
-			tray.setToolTip("Now playing on NTS")
-			tray.on("click", () => (this.isOpen() ? this.close() : this.open(tray)))
-			tray.on("right-click", () => this.openMenu(tray))
+			tray.setToolTip(
+				"Now playing: click for the tracklist, right-click for options",
+			)
+			this.watchTray(tray)
+			// Open, the window scrolls to the tracklist, or closes if it is
+			// already there (it knows which). Closed, it opens on the tracklist.
+			tray.on("click", () => {
+				if (this.isOpen() && (this.playing === 1 || this.playing === 2)) {
+					this.window.webContents.send("song-click", this.playing)
+				} else if (this.clickCloses()) {
+					this.close()
+				} else {
+					this.showSongTracklist()
+				}
+			})
+			tray.on("right-click", () => {
+				this.close()
+				tray.popUpContextMenu(makeSongMenu(this))
+			})
 			this.songTray = tray
 		}
 		const track = this.playingTrack()
@@ -279,7 +378,7 @@ export class NTSApplication {
 	async drawSong(lines: [string, string]) {
 		const drawing = ++this.songDrawing
 		const url: string = await this.window.webContents.executeJavaScript(
-			`(${drawSongLines.toString()})(${JSON.stringify(lines)})`,
+			`(${drawSongLines.toString()})(${JSON.stringify(lines)}, ${JSON.stringify(this.songAlign)}, ${!this.songShorten}, ${JSON.stringify(this.songStyle)})`,
 		)
 		if (drawing !== this.songDrawing || !this.songTray) {
 			return
@@ -297,6 +396,65 @@ export class NTSApplication {
 		await this.syncPreferences()
 	}
 
+	/** Opens the window, under the song, on the playing channel's tracklist. */
+	showSongTracklist() {
+		if (this.playing !== 1 && this.playing !== 2) {
+			return
+		}
+		this.window.webContents.send("show-tracklist", this.playing)
+		if (!this.isOpen()) {
+			this.open(this.songTray ?? this.tray)
+		}
+	}
+
+	/** Opens the window on the help screen. */
+	showHelp() {
+		this.window.webContents.send("show-help")
+		if (!this.isOpen()) {
+			this.open()
+		}
+	}
+
+	/** Turns opening at login on or off, and says so if macOS needs an OK. */
+	async setOpenAtLogin(on: boolean) {
+		if (setOpenAtLogin(on) !== "requires-approval") {
+			return
+		}
+		const { response } = await dialog.showMessageBox({
+			message: "Allow NTS Desktop to open at login",
+			detail:
+				"macOS needs your OK first: switch on NTS Desktop in System Settings ▸ General ▸ Login Items.",
+			buttons: ["Open Login Items", "Later"],
+			defaultId: 0,
+		})
+		if (response === 0) {
+			shell.openExternal(
+				"x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
+			)
+		}
+	}
+
+	async setSongStyle(style: SongStyle) {
+		this.songStyle = style
+		this.updateSong()
+		await this.storePreferences({ songStyle: style })
+		await this.syncPreferences()
+	}
+
+	async setSongShorten(on: boolean) {
+		this.songShorten = on
+		this.updateSong()
+		await this.storePreferences({ songShorten: on })
+		await this.syncPreferences()
+	}
+
+	async setSongAlign(align: "left" | "right") {
+		this.songAlign = align
+		this.updateSong()
+		await this.storePreferences({ songAlign: align })
+		await this.syncPreferences()
+	}
+
 	async setMenuBarSong(on: boolean) {
 		this.menuBarSong = on
 		this.syncSongs()
@@ -311,13 +469,14 @@ export class NTSApplication {
 			!this.channelTrays[1] && (this.playing === 1 || this.playing === 2)
 		this.tray.setImage(
 			showBadge
-				? makeBadgeIcon(this.playing === 1 ? menubarOne : menubarTwo)
+				? makeBadgeIcon(this.playing === 1 ? menubarBadgeOne : menubarBadgeTwo)
 				: makeIcon(),
 		)
 	}
 
 	/** Opens the window under a menu bar item (the NTS logo by default). */
 	open(tray: Tray = this.tray) {
+		this.anchor = tray
 		this.window.webContents.send("open")
 
 		const trayPos = tray.getBounds()
@@ -333,7 +492,9 @@ export class NTSApplication {
 		this.liveTracks.subscribe()
 		this.liveTracks.sync()
 
-		setTimeout(() => this.window.once("blur", () => this.handleBlur()), 300)
+		setTimeout(() => {
+			this.closeOnBlur = true
+		}, 300)
 	}
 
 	async syncPreferences() {
@@ -385,9 +546,28 @@ export class NTSApplication {
 			}
 			const tray = new Tray(channelIcon(channel, false))
 			tray.setIgnoreDoubleClickEvents(true)
-			tray.setToolTip(`Click to play or stop NTS ${channel}, right-click to open it`)
-			tray.on("click", () => this.playChannel(channel))
-			tray.on("right-click", () => this.showChannel(channel))
+			// While a channel plays (its red dot), a click brings it up and a
+			// right-click stops it. Otherwise a click plays it and a right-click
+			// brings it up.
+			this.watchTray(tray)
+			tray.on("click", () => {
+				if (this.playing !== channel) {
+					this.playChannel(channel)
+				} else if (this.isOpen()) {
+					// The window scrolls back to the photo, or closes if it is
+					// already there (it knows which).
+					this.window.webContents.send("channel-click", channel)
+				} else if (this.clickCloses()) {
+					this.close()
+				} else {
+					this.showChannel(channel)
+				}
+			})
+			tray.on("right-click", () =>
+				this.playing === channel
+					? this.playChannel(channel)
+					: this.showChannel(channel),
+			)
 			this.channelTrays[channel] = tray
 		}
 		this.updateChannelButtons()
@@ -402,8 +582,14 @@ export class NTSApplication {
 
 	updateChannelButtons() {
 		for (const channel of [1, 2] as const) {
-			this.channelTrays[channel]?.setImage(
-				channelIcon(channel, this.playing === channel),
+			const tray = this.channelTrays[channel]
+			const playing = this.playing === channel
+			tray?.setImage(channelIcon(channel, playing))
+			// What a click and a right-click do depends on whether it plays.
+			tray?.setToolTip(
+				playing
+					? `NTS ${channel}: click to show, right-click to stop`
+					: `NTS ${channel}: click to play, right-click to show`,
 			)
 		}
 	}
@@ -493,6 +679,12 @@ export class NTSApplication {
 			return
 		}
 
+		if (search.service === "bandcamp") {
+			// Bandcamp's search, narrowed to tracks.
+			shell.openExternal(`https://bandcamp.com/search?q=${query}&item_type=t`)
+			return
+		}
+
 		shell.openExternal(`https://www.youtube.com/results?search_query=${query}`)
 	}
 
@@ -566,8 +758,15 @@ function makeIcon(): NativeImage {
 }
 
 /** The NTS logo with a channel badge in its bottom right corner. */
+/** The NTS logo with a channel badge, drawn by logos/channel-icons.cjs. */
 function makeBadgeIcon(filename: string): NativeImage {
-	return trimmedIcon(filename, { x: 36, y: 49, width: 298, height: 248 }, 20)
+	const icon = nativeImage.createEmpty()
+	icon.addRepresentation({
+		scaleFactor: 2,
+		buffer: readFileSync(path.resolve(__dirname, filename)),
+	})
+	icon.setTemplateImage(true)
+	return icon
 }
 
 function trimmedIcon(
@@ -613,32 +812,126 @@ function channelIcon(channel: 1 | 2, playing: boolean): NativeImage {
  * and returns it as a PNG data URL. Black on transparent, so it can be a
  * template image that follows the menu bar's light or dark look.
  */
-function drawSongLines(lines: [string, string]): string {
+async function drawSongLines(
+	lines: [string, string],
+	align: "left" | "right",
+	fullLength: boolean,
+	style: SongStyle,
+): Promise<string> {
 	const scale = 2
 	const height = 22
-	const maxWidth = 150
-	// The system font (SF); canvas doesn't know the name -apple-system.
-	const family = 'system-ui, "Helvetica Neue", sans-serif'
-	const fonts = [`600 9px ${family}`, `9px ${family}`]
+	// Cut long text short with an ellipsis, unless asked for the whole thing.
+	const maxWidth = fullLength ? Number.POSITIVE_INFINITY : 150
+	// Roboto Flex at its micro optical size and NTS's Univers Condensed (see
+	// client/global.css), with the system font as a fallback.
+	const micro = 'RobotoFlexMicro, system-ui, "Helvetica Neue", sans-serif'
+	const univers = 'UniversCondensed, "Helvetica Neue", sans-serif'
+	type Part = { font: string; caps?: boolean; spacing?: number }
+	// Each style: the artist and title parts, their baselines (placed so the
+	// text sits centred), and for one line, the gap between them.
+	const styles: Record<
+		SongStyle,
+		{ parts: Part[]; baselines: number[]; gap?: number; capBrackets?: number }
+	> = {
+		micro: {
+			parts: [{ font: `600 9px ${micro}` }, { font: `400 9px ${micro}` }],
+			baselines: [8.5, 18.5],
+		},
+		univers: {
+			parts: [
+				{ font: `700 10px ${univers}`, caps: true, spacing: 0.2 },
+				{ font: `400 10px ${univers}`, caps: true, spacing: 0.2 },
+			],
+			baselines: [9, 19],
+			// All caps: centre the capitals, and redraw brackets to cap height
+			// so they never reach past the letters. The number is the extra
+			// room inside each bracket, which looks pinched once shortened.
+			capBrackets: 0.5,
+		},
+		line: {
+			parts: [
+				{ font: `600 11px ${micro}`, caps: true, spacing: 0.3 },
+				{ font: `400 11px ${micro}` },
+			],
+			baselines: [15, 15],
+			gap: 7,
+		},
+	}
+	const { parts, baselines: base, gap, capBrackets } = styles[style] ?? styles.micro
+	await Promise.all(parts.map((part) => document.fonts.load(part.font)))
+
 	const canvas = document.createElement("canvas")
 	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D
+	function use(part: Part) {
+		ctx.font = part.font
+		ctx.letterSpacing = `${part.spacing ?? 0}px`
+	}
 
-	// Fit each line to the maximum width, ending with an ellipsis if cut.
+	// With cap-height brackets, text is drawn in runs: brackets on their own,
+	// with extra room on their inner side.
+	const opening = "([{"
+	const closing = ")]}"
+	function runs(text: string) {
+		if (capBrackets === undefined) {
+			return [text]
+		}
+		return text.split(/([()[\]{}])/).filter((run) => run !== "")
+	}
+	function measure(text: string) {
+		let width = ctx.measureText(text).width
+		for (const run of runs(text)) {
+			if (opening.includes(run) || closing.includes(run)) {
+				width += capBrackets ?? 0
+			}
+		}
+		return width
+	}
+	function draw(text: string, x: number, y: number, capHeight: number) {
+		let left = x
+		for (const run of runs(text)) {
+			const isOpening = opening.includes(run)
+			const isClosing = closing.includes(run)
+			if (!isOpening && !isClosing) {
+				ctx.fillText(run, left, y)
+				left += ctx.measureText(run).width
+				continue
+			}
+			// Squeeze the bracket's ink to span exactly the capitals.
+			if (isClosing) {
+				left += capBrackets ?? 0
+			}
+			const m = ctx.measureText(run)
+			const ink = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent
+			ctx.save()
+			ctx.translate(left, y - capHeight)
+			ctx.scale(1, capHeight / ink)
+			ctx.fillText(run, 0, m.actualBoundingBoxAscent)
+			ctx.restore()
+			left += m.width
+			if (isOpening) {
+				left += capBrackets ?? 0
+			}
+		}
+	}
+
+	// Fit each part to the maximum width, ending with an ellipsis if cut.
 	const fitted = lines.map(function (line, idx) {
-		ctx.font = fonts[idx]
-		let text = line
-		while (text.length > 1 && ctx.measureText(text).width > maxWidth) {
+		const part = parts[idx]
+		use(part)
+		const full = part.caps ? line.toUpperCase() : line
+		let text = full
+		while (text.length > 1 && measure(text) > maxWidth) {
 			text = text.slice(0, -1)
 		}
-		return text === line ? line : `${text.trimEnd()}…`
+		return text === full ? full : `${text.trimEnd()}…`
 	})
+	const widths = fitted.map(function (text, idx) {
+		use(parts[idx])
+		return measure(text)
+	})
+	const oneLine = gap !== undefined
 	const width = Math.ceil(
-		Math.max(
-			...fitted.map(function (line, idx) {
-				ctx.font = fonts[idx]
-				return ctx.measureText(line).width
-			}),
-		),
+		oneLine ? widths[0] + gap + widths[1] : Math.max(...widths),
 	)
 
 	canvas.width = Math.max(1, width) * scale
@@ -646,12 +939,39 @@ function drawSongLines(lines: [string, string]): string {
 	ctx.scale(scale, scale)
 	ctx.fillStyle = "black"
 	ctx.textBaseline = "alphabetic"
-	ctx.font = fonts[0]
-	ctx.fillText(fitted[0], 0, 9.5)
-	ctx.font = fonts[1]
-	ctx.fillText(fitted[1], 0, 19.5)
+
+	ctx.textAlign = "left"
+
+	// The height of each line's capitals.
+	const capHeights = parts.map(function (part) {
+		use(part)
+		return ctx.measureText("H").actualBoundingBoxAscent
+	})
+
+	// For all caps, move both lines together so the gap above the capitals
+	// matches the gap below them, in whole screen pixels.
+	let shift = 0
+	if (capBrackets !== undefined) {
+		const top = base[0] - capHeights[0]
+		const bottom = base[base.length - 1]
+		shift = Math.round((height / 2 - (top + bottom) / 2) * scale) / scale
+	}
+
+	fitted.forEach(function (text, idx) {
+		use(parts[idx])
+		let x = 0
+		if (oneLine) {
+			x = idx === 0 ? 0 : widths[0] + gap
+		} else if (align === "right") {
+			x = width - widths[idx]
+		}
+		draw(text, x, base[idx] + shift, capHeights[idx])
+	})
 	return canvas.toDataURL("image/png")
 }
+
+/** How the menu bar song is set: see drawSongLines. */
+type SongStyle = "micro" | "univers" | "line"
 
 /** Shortens text to at most `max` characters, ending with an ellipsis. */
 function truncate(text: string, max: number): string {
@@ -662,6 +982,82 @@ function makeTray(): Tray {
 	const tray = new Tray(makeIcon())
 	tray.setIgnoreDoubleClickEvents(true)
 	return tray
+}
+
+/** How the menu bar song looks: in the song's own menu. */
+function songLookItems(application: NTSApplication): MenuItemConstructorOptions[] {
+	return [
+		{
+			label: "Song Style",
+			enabled: application.menuBarSong,
+			submenu: (
+				[
+					["univers", "Two Lines, NTS Caps"],
+					["micro", "Two Lines"],
+					["line", "One Line"],
+				] as const
+			).map(([style, label]) => ({
+				label,
+				type: "radio" as const,
+				checked: application.songStyle === style,
+				click: () => void application.setSongStyle(style),
+			})),
+		},
+		{
+			label: "Song Alignment",
+			enabled: application.menuBarSong && application.songStyle !== "line",
+			submenu: (["left", "right"] as const).map((align) => ({
+				label: align === "left" ? "Left" : "Right",
+				type: "radio" as const,
+				checked: application.songAlign === align,
+				click: () => void application.setSongAlign(align),
+			})),
+		},
+		{
+			label: "Shorten Long Text",
+			type: "checkbox",
+			enabled: application.menuBarSong,
+			checked: application.songShorten,
+			click: (item) => void application.setSongShorten(item.checked),
+		},
+	]
+}
+
+/** The song's own right-click menu: the song, and how it shows. */
+function makeSongMenu(application: NTSApplication): Menu {
+	const track = application.playingTrack()
+	const search = (service: TrackSearch["service"]) =>
+		track && application.searchTrack({ service, ...track })
+	return Menu.buildFromTemplate([
+		{
+			label: track
+				? truncate(`${track.artist} – ${track.title}`, 60)
+				: `NTS ${application.playing}`,
+			enabled: false,
+		},
+		{
+			label: "Find on Spotify",
+			enabled: Boolean(track),
+			click: () => search("spotify"),
+		},
+		{
+			label: "Find on YouTube",
+			enabled: Boolean(track),
+			click: () => search("youtube"),
+		},
+		{
+			label: "Find on Bandcamp",
+			enabled: Boolean(track),
+			click: () => search("bandcamp"),
+		},
+		{ type: "separator" },
+		...songLookItems(application),
+		{ type: "separator" },
+		{
+			label: "Hide Song from Menu Bar",
+			click: () => void application.setMenuBarSong(false),
+		},
+	])
 }
 
 async function makeMenu(application: NTSApplication): Promise<Menu> {
@@ -682,6 +1078,7 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 	// pages, settings, then the app itself.
 	return Menu.buildFromTemplate([
 		...live,
+		{ type: "separator" },
 		{
 			label: "Infinite Mixtapes",
 			enabled: application.mixtapes.list.length > 0,
@@ -735,6 +1132,12 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 		},
 		{ type: "separator" },
 		{
+			label: "Show 1 and 2 in Menu Bar",
+			type: "checkbox",
+			checked: Boolean(application.channelTrays[1]),
+			click: (item) => void application.setChannelButtons(item.checked),
+		},
+		{
 			label: "Show Song in Menu Bar",
 			type: "checkbox",
 			checked: application.menuBarSong,
@@ -746,11 +1149,25 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 			checked: application.notifySongs,
 			click: (item) => void application.setNotifySongs(item.checked),
 		},
+		{ type: "separator" },
 		{
-			label: "Show 1 and 2 in Menu Bar",
+			label: "Help",
+			click: () => application.showHelp(),
+		},
+		{
+			label: "About",
+			click: () => application.openAbout(),
+		},
+		{
+			label: "Open at Login",
 			type: "checkbox",
-			checked: Boolean(application.channelTrays[1]),
-			click: (item) => void application.setChannelButtons(item.checked),
+			checked: isOpenAtLogin(),
+			click: (item) => void application.setOpenAtLogin(item.checked),
+		},
+		{ type: "separator" },
+		{
+			label: "Reload",
+			click: () => application.reload(),
 		},
 		!hasCredentials
 			? {
@@ -761,15 +1178,6 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 					label: "Log out",
 					click: () => application.liveTracks.logout(),
 				},
-		{ type: "separator" },
-		{
-			label: "About",
-			click: () => application.openAbout(),
-		},
-		{
-			label: "Reload",
-			click: () => application.reload(),
-		},
 		{ label: "Quit", role: "quit" },
 	])
 }

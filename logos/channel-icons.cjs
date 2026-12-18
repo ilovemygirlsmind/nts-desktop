@@ -1,4 +1,6 @@
-// Draws the menu bar's channel buttons: logos/channel-{1,2}[-playing].png.
+// Draws the menu bar's channel buttons, logos/channel-{1,2}[-playing].png, and
+// the NTS logo with a channel badge, logos/menu-badge-{1,2}.png, shown while a
+// channel plays and the buttons are hidden.
 // Run with: ./node_modules/.bin/electron logos/channel-icons.cjs
 //
 // Images are drawn at 2x (retina). The stopped icons are black on transparent
@@ -11,6 +13,10 @@ const { app, BrowserWindow } = require("electron")
 
 const SIZE = 19 // points; the image is drawn at twice this
 const RED = "#e8231c"
+
+const logo = fs
+	.readFileSync(path.join(__dirname, "menu.png"))
+	.toString("base64")
 
 const font = fs
 	.readFileSync(path.join(__dirname, "../font/UniversCondensed.bold.woff2"))
@@ -61,6 +67,49 @@ async function draw(digit, playing) {
   ctx.restore()
   return c.toDataURL("image/png")
 }
+
+// The NTS letters (cropped from menu.png the way the app crops them) at 17pt,
+// with a solid circle, the digit cut out, under the end of the S. A gap around
+// the circle keeps it apart from the letters. Black on transparent, so it is a
+// template image like the plain logo.
+async function badge(digit) {
+  await document.fonts.load('bold 30px "Univers"')
+  const img = new Image(); img.src = "data:image/png;base64,${logo}"; await img.decode()
+  const crop = { x: 34, y: 47, w: 236, h: 204 }
+  const H = 22 * 2, lh = 17 * 2, lw = Math.round(lh * crop.w / crop.h)
+  const d = 12 * 2, gap = 2.5, over = 6
+  const W = lw + d - over
+  const c = document.getElementById("c"); c.width = W; c.height = H
+  const ctx = c.getContext("2d"); ctx.clearRect(0, 0, W, H)
+  const top = (H - lh) / 2
+  ctx.drawImage(img, crop.x, crop.y, crop.w, crop.h, 0, top, lw, lh)
+  // Its bottom lines up with the bottom of the letters.
+  const cx = W - d / 2, cy = top + lh - d / 2
+  // Clear a ring around the circle, then draw it.
+  ctx.globalCompositeOperation = "destination-out"
+  ctx.beginPath(); ctx.arc(cx, cy, d / 2 + gap, 0, Math.PI * 2); ctx.fill()
+  ctx.globalCompositeOperation = "source-over"
+  ctx.fillStyle = "black"
+  ctx.beginPath(); ctx.arc(cx, cy, d / 2, 0, Math.PI * 2); ctx.fill()
+  // Cut the digit out, centred on its measured ink like the buttons.
+  const g = document.createElement("canvas"); g.width = d; g.height = d
+  const gx = g.getContext("2d")
+  gx.font = 'bold 17px "Univers"'; gx.textAlign = "center"; gx.textBaseline = "middle"
+  gx.fillText(digit, d / 2, d / 2)
+  const data = gx.getImageData(0, 0, d, d).data
+  let t = d, b = -1, mass = 0, moment = 0
+  for (let y = 0; y < d; y++) for (let x = 0; x < d; x++) {
+    const a = data[(y * d + x) * 4 + 3]
+    if (a > 128) { t = Math.min(t, y); b = Math.max(b, y) }
+    mass += a; moment += a * (x + 0.5)
+  }
+  const dy = Math.floor((d - (b - t + 1)) / 2) - t
+  const dx = Math.round(d / 2 - moment / mass)
+  ctx.globalCompositeOperation = "destination-out"
+  ctx.drawImage(g, Math.round(cx - d / 2) + dx, Math.round(cy - d / 2) + dy)
+  ctx.globalCompositeOperation = "source-over"
+  return c.toDataURL("image/png")
+}
 </script></body></html>`
 
 app.whenReady().then(async () => {
@@ -78,6 +127,12 @@ app.whenReady().then(async () => {
 			fs.writeFileSync(file, Buffer.from(url.split(",")[1], "base64"))
 			console.log("wrote", path.relative(process.cwd(), file))
 		}
+	}
+	for (const digit of ["1", "2"]) {
+		const url = await win.webContents.executeJavaScript(`badge("${digit}")`)
+		const file = path.join(__dirname, `menu-badge-${digit}.png`)
+		fs.writeFileSync(file, Buffer.from(url.split(",")[1], "base64"))
+		console.log("wrote", path.relative(process.cwd(), file))
 	}
 	app.quit()
 })

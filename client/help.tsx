@@ -34,7 +34,8 @@ export function Help(props: Props) {
 			<p>
 				Scroll down on a card, click the tab at the bottom, or press T to open the
 				tracklist (and the controls for archive shows). Scroll back up or press Esc
-				to return. The Spotify and YouTube buttons on a track search for it there.
+				to return. The Spotify, YouTube and Bandcamp buttons on a track search for it
+				there.
 			</p>
 			<p>Click a track in the tracklist to copy the information to the clipboard.</p>
 		</div>

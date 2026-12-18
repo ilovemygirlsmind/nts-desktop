@@ -12,6 +12,12 @@ export type Preferences = {
 	notifySongs?: boolean
 	/** Show the playing live channel's current song next to the menu bar logo. */
 	menuBarSong?: boolean
+	/** Line up the menu bar song's artist and title on the left or right (default). */
+	songAlign?: "left" | "right"
+	/** Cut a long artist or title short with "…" in the menu bar. */
+	songShorten?: boolean
+	/** How the menu bar song is set: two lines in NTS caps (default), two lines, or one line. */
+	songStyle?: "micro" | "univers" | "line"
 }
 
 const defaults = {
