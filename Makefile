@@ -69,11 +69,15 @@ lint:
 	@$(log) "Linting..."
 	@$(bin)/biome lint . $(SILENT)
 
+# The upstream .env is git-crypt encrypted. Without the key (or a FIREBASE_CONFIG
+# env var), build with `null`: the live tracklist is disabled, everything else works.
+FIREBASE_CONFIG ?= $(or $(shell $(bin)/dotenv -p FIREBASE_CONFIG 2>/dev/null | grep '^{'),null)
+
 index: # Build the "server"-side js
 index: app/main.ts
 	@$(log) "Building app js..."
 	@mkdir -p dist
-	@env NODE_ENV=development $(bin)/esbuild --bundle --format=cjs --platform=node --external:electron --loader:.png=file app/main.ts --outfile=dist/index.cjs --define:FIREBASE_CONFIG='$(shell $(bin)/dotenv -p FIREBASE_CONFIG)'
+	@env NODE_ENV=development $(bin)/esbuild --bundle --format=cjs --platform=node --external:electron --loader:.png=file app/main.ts --outfile=dist/index.cjs --define:FIREBASE_CONFIG='$(FIREBASE_CONFIG)'
 
 preload: # Build the preload script
 preload: dist/preload.js
