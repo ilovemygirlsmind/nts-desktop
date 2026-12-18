@@ -29,6 +29,7 @@ import { isOpenAtLogin, setOpenAtLogin } from "./login-item"
 import * as preferences from "./preferences"
 import { show } from "./show"
 import { SongStrip, type StripPlace } from "./song-strip"
+import { Updates } from "./updates"
 import {
 	HIDDEN_FLAG,
 	forgetTaskbarInk,
@@ -103,6 +104,8 @@ export class NTSApplication {
 	/** On Windows, the song has a strip of its own instead. */
 	songStrip: SongStrip | null = null
 	songStripPlace: StripPlace | null = null
+	/** Windows: installs new versions by itself. */
+	updates: Updates | null = null
 
 	constructor(production: boolean) {
 		this.window = makeWindow()
@@ -291,6 +294,17 @@ export class NTSApplication {
 			}
 			this.open()
 		})
+
+		// Only the installed app can update, not one run while developing.
+		if (this.production) {
+			this.updates = new Updates({
+				notify: (message) => this.showNotification(message),
+				onRestart: () => {
+					this.quitting = true
+				},
+			})
+			this.updates.start()
+		}
 
 		// Tray icons are drawn for the display's exact scale.
 		screen.on("display-metrics-changed", () => this.redrawIcons())
@@ -627,7 +641,7 @@ export class NTSApplication {
 			return
 		}
 		if (!this.songStrip) {
-			const strip: SongStrip = new SongStrip(this.songStripPlace, {
+			const strip: SongStrip = new SongStrip(this.tray, this.songStripPlace, {
 				onClick: () => this.handleSongClick(strip),
 				onMenu: () => {
 					this.close()
@@ -636,6 +650,13 @@ export class NTSApplication {
 					this.tray.popUpContextMenu(makeSongMenu(this))
 				},
 				onMoved: (place) => void this.setSongStripPlace(place),
+				onShift: (dy) => {
+					// The window was opened next to the strip: keep it there.
+					if (this.isOpen() && this.anchor === strip) {
+						const at = this.window.getBounds()
+						this.window.setBounds({ ...at, ...WINDOW_SIZE, y: at.y + dy })
+					}
+				},
 			})
 			this.songStrip = strip
 		}
@@ -865,7 +886,10 @@ export class NTSApplication {
 		this.window.webContents.send("open")
 
 		if (isWindows) {
-			placeWindow(this.window, tray, WINDOW_SIZE, this.songStrip)
+			const strip = this.songStrip
+			const song =
+				strip && (tray === strip ? strip : { getBounds: () => strip.reserved() })
+			placeWindow(this.window, tray, WINDOW_SIZE, song)
 		} else {
 			const trayPos = tray.getBounds()
 			const windowPos = this.window.getBounds()
@@ -1848,8 +1872,9 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 			label: "Help",
 			click: () => application.showHelp(),
 		},
+		...(application.updates ? [application.updates.menuItem()] : []),
 		{
-			label: "About",
+			label: isWindows ? `About (${app.getVersion()})` : "About",
 			click: () => application.openAbout(),
 		},
 		{

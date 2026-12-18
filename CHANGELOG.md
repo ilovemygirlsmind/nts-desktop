@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [0.3.0]
+
+## Added
+
+- A Windows version, with a strip for the song playing and automatic updates
+- A knob to turn the Infinite Mixtapes, and the mixtape's disc on the logo
+- Drop an episode link or `.webloc` file anywhere on the window
+
 # [0.2.1]
 
 ## Added

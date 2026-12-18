@@ -66,12 +66,24 @@ arrow: drag them onto the taskbar to keep them in view. It works as on macOS, bu
 - `ctrl + R` refreshes the app and `ctrl + Q` quits it.
 - The song playing is in a small strip over the tray, as the tray has no room for
   text. Click it for the tracklist, right-click it for options, and drag it
-  anywhere. `Show Song Strip` in the NTS icon's menu turns it on or off.
+  anywhere. Over a taskbar that hides itself, it drops into the corner while the
+  taskbar is away. `Show Song Strip` in the NTS icon's menu turns it on or off.
 - To play an archive show, copy its link and pick `Play Copied Show Link` from the
   right-click menu, or drop the link or a `.url` file on the window.
 
 To build it, run `pnpm install` (with the pnpm version in `.tool-versions`) and
 `node scripts/build-windows.mjs`. The installer ends up in `bundle/`.
+
+It updates itself: a new version downloads in the background and installs when you
+quit, or with `Restart to Update` in the NTS icon's menu.
+
+#### Releasing
+
+1. Raise `version` in `package.json` and add to the changelog.
+2. Run `node scripts/build-windows.mjs`.
+3. Make a GitHub release tagged `v<version>` (not a draft or pre-release) with
+   three files from `bundle/`: `NTS-Desktop-Setup-<version>.exe`, its `.blockmap`
+   and `latest.yml`. Without `latest.yml`, nobody gets the update.
 
 ### Linux
 

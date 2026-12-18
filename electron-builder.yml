@@ -25,6 +25,11 @@ win:
     - target: nsis
       arch:
         - x64
+  # Where the app looks for updates: see "Releasing" in the README.
+  publish:
+    provider: github
+    owner: ilovemygirlsmind
+    repo: nts-desktop
 
 nsis:
   artifactName: NTS-Desktop-Setup-${version}.${ext}
