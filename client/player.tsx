@@ -13,14 +13,29 @@ export function Player(props: Props) {
 
 	const ref = useRef<HTMLAudioElement | null>(null)
 
-	useEffect(
-		function () {
-			ref.current?.addEventListener("play", onPlay)
-			ref.current?.addEventListener("pause", onStop)
-			ref.current?.addEventListener("stop", onStop)
-		},
-		[onPlay, onStop],
-	)
+	// The latest handlers, so the listeners below are added once.
+	const handlers = useRef({ onPlay, onStop })
+	handlers.current = { onPlay, onStop }
+
+	useEffect(function () {
+		const audio = ref.current
+		if (!audio) {
+			return
+		}
+		const play = () => handlers.current.onPlay()
+		// Taking a playing player off the page (switching mixtapes swaps it
+		// for a new one) pauses it a moment later. That isn't the listener
+		// stopping, so it mustn't stop the player that replaced it.
+		const stop = () => audio.isConnected && handlers.current.onStop()
+		audio.addEventListener("play", play)
+		audio.addEventListener("pause", stop)
+		audio.addEventListener("stop", stop)
+		return () => {
+			audio.removeEventListener("play", play)
+			audio.removeEventListener("pause", stop)
+			audio.removeEventListener("stop", stop)
+		}
+	}, [])
 
 	useEffect(
 		function () {

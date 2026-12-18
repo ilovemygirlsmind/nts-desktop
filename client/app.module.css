@@ -1,3 +1,8 @@
+/*
+ * The previous and next arrows stay hidden until the pointer comes near the
+ * window's left or right edge: each button is an invisible strip against the
+ * edge, and the arrow fades in while the pointer is over it.
+ */
 .prev,
 .next {
 	position: fixed;
@@ -6,25 +11,29 @@
 
 	z-index: 50;
 	margin: auto;
-	width: 1rem;
-	height: 3rem;
+	width: 2rem;
+	height: 6rem;
+	display: flex;
+	align-items: center;
 	border: none;
 	cursor: pointer;
 	outline: none;
 	background: none;
-	text-align: center;
 	padding: 0;
 
-	opacity: 0.15;
-	transition: opacity 200ms, background 200ms;
+	opacity: 0;
+	transition: opacity 200ms;
+	filter: drop-shadow(0px 1px 2px rgba(100, 100, 100, 0.4));
 }
 
 .next {
 	right: 0;
+	justify-content: flex-end;
 }
 
 .prev {
 	left: 0;
+	justify-content: flex-start;
 }
 
 .prev:hover,
@@ -32,7 +41,16 @@
 	opacity: 1;
 }
 
-.next,
-.prev {
-	filter: drop-shadow(0px 1px 2px rgba(100, 100, 100, 0.4));
+/*
+ * The chat and tracklist buttons, in a black box in the card's top right
+ * corner, matching the channel header's height and inset.
+ */
+.corner {
+	position: absolute;
+	top: 0.5rem;
+	right: 0.5rem;
+	z-index: 10;
+	display: flex;
+	padding: 0.25rem;
+	background: black;
 }

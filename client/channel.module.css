@@ -1,7 +1,3 @@
-.wrapper {
-	overflow-y: auto;
-	height: 100vh;
-}
 .channel {
 	position: relative;
 	height: 100vh;
@@ -108,7 +104,8 @@
 
 .footer {
 	position: absolute;
-	bottom: 1rem;
+	/* Clear of the tracklist tab at the bottom edge. */
+	bottom: 1.9rem;
 	left: 0.5rem;
 	right: 0.5rem;
 }
@@ -177,4 +174,21 @@
 .artists {
 	font-weight: bold;
 	text-transform: uppercase;
+}
+
+/* Channel number in the tracklist panel's header bar. */
+.badge {
+	flex-shrink: 0;
+	background: white;
+	color: black;
+	width: 1.2rem;
+	height: 1.2rem;
+	line-height: 1.25rem;
+	text-align: center;
+	font-weight: 900;
+}
+
+.panelName {
+	overflow: hidden;
+	text-overflow: ellipsis;
 }

@@ -69,11 +69,17 @@ lint:
 	@$(log) "Linting..."
 	@$(bin)/biome lint . $(SILENT)
 
+# The upstream .env is git-crypt encrypted. The config is read, in order, from a
+# FIREBASE_CONFIG env var, a local firebase.config.json (gitignored), or the
+# decrypted .env. Without any of them the build uses `null` and the live
+# tracklist is disabled; everything else works.
+FIREBASE_CONFIG ?= $(or $(shell cat firebase.config.json 2>/dev/null | tr -d '\n'),$(shell $(bin)/dotenv -p FIREBASE_CONFIG 2>/dev/null | grep '^{'),null)
+
 index: # Build the "server"-side js
 index: app/main.ts
 	@$(log) "Building app js..."
 	@mkdir -p dist
-	@env NODE_ENV=development $(bin)/esbuild --bundle --format=cjs --platform=node --external:electron --loader:.png=file app/main.ts --outfile=dist/index.cjs --define:FIREBASE_CONFIG='$(shell $(bin)/dotenv -p FIREBASE_CONFIG)'
+	@env NODE_ENV=development $(bin)/esbuild --bundle --format=cjs --platform=node --external:electron --loader:.png=file app/main.ts --outfile=dist/index.cjs --define:FIREBASE_CONFIG='$(FIREBASE_CONFIG)'
 
 preload: # Build the preload script
 preload: dist/preload.js

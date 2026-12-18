@@ -24,11 +24,13 @@ import * as credentials from "./credentials"
 const LIMIT = 15
 
 // @ts-expect-error
-const config: FirebaseOptions = FIREBASE_CONFIG
+const config: FirebaseOptions | null = FIREBASE_CONFIG
 
-const app = initializeApp(config)
-const auth = getAuth(app)
-const store = getFirestore(app)
+// The Firebase config lives in the git-crypt encrypted .env. Builds without it
+// get `null` here, and the live tracklist is disabled.
+const app = config ? initializeApp(config) : null
+const auth = app ? getAuth(app) : null
+const store = app ? getFirestore(app) : null
 
 export type LiveTrack = {
 	title: string
@@ -39,10 +41,19 @@ export type LiveTrack = {
 
 type Handler = (err: Error | null, res: LiveTrack[] | null) => void
 
-async function liveTracks(stream: 1 | 2, fn: Handler): Promise<() => void> {
+async function liveTracks(stream: 1 | 2 | string, fn: Handler): Promise<() => void> {
+	if (!store) {
+		return () => {}
+	}
+
 	const qry = query(
 		collection(store, "live_tracks"),
-		where("stream_pathname", "==", streamToPathname(stream)),
+		// A live channel, or a mixtape's own stream path, like "/mixtape34".
+		where(
+			"stream_pathname",
+			"==",
+			typeof stream === "string" ? stream : streamToPathname(stream),
+		),
 		orderBy("start_time", "desc"),
 		limit(LIMIT),
 	)
@@ -81,6 +92,47 @@ export class NTSLiveTracks {
 
 	creds: any | null
 
+	/** Called with every update, as well as sending it to the window. */
+	onUpdate: ((stream: 1 | 2 | "mixtape", tracks: LiveTrack[]) => void) | null = null
+
+	/** The mixtape followed for the menu bar song: its stream path and tracks. */
+	mixtape: { pathname: string; tracks: LiveTrack[] } | null = null
+	stopMixtape: (() => void) | null = null
+
+	/**
+	 * Follows the songs NTS identifies on one mixtape's stream, or stops with
+	 * null. NTS identifies mixtape tracks just as it does on 1 and 2.
+	 */
+	async followMixtape(pathname: string | null) {
+		if (this.mixtape?.pathname === pathname) {
+			return
+		}
+		this.stopMixtape?.()
+		this.stopMixtape = null
+		this.mixtape = pathname ? { pathname, tracks: [] } : null
+		this.onUpdate?.("mixtape", [])
+		if (!pathname) {
+			return
+		}
+		const stop = await liveTracks(pathname, (err, res) => {
+			if (err) {
+				console.warn(err)
+				return
+			}
+			// Ignore a late answer for a mixtape no longer followed.
+			if (!res || this.mixtape?.pathname !== pathname) {
+				return
+			}
+			this.mixtape.tracks = res
+			this.onUpdate?.("mixtape", res)
+		})
+		if (this.mixtape?.pathname === pathname) {
+			this.stopMixtape = stop
+		} else {
+			stop()
+		}
+	}
+
 	constructor(webContents: WebContents) {
 		this.webContents = webContents
 		this.unsubscribe = null
@@ -108,6 +160,10 @@ export class NTSLiveTracks {
 	}
 
 	async subscribe() {
+		// Already listening: don't open a second subscription.
+		if (this.unsubscribe) {
+			return
+		}
 		const strm1 = await liveTracks(1, (err, res) => {
 			if (err) {
 				console.warn(err)
@@ -119,6 +175,7 @@ export class NTSLiveTracks {
 
 			this.webContents.send("live-tracks-1", res)
 			this.previous.stream1 = res
+			this.onUpdate?.(1, res)
 		})
 
 		const strm2 = await liveTracks(2, (err, res) => {
@@ -132,6 +189,7 @@ export class NTSLiveTracks {
 
 			this.previous.stream2 = res
 			this.webContents.send("live-tracks-2", res)
+			this.onUpdate?.(2, res)
 		})
 
 		this.unsubscribe = () => {
@@ -151,6 +209,10 @@ export class NTSLiveTracks {
 	}
 
 	async _login(email: string, password: string) {
+		if (!auth) {
+			throw new Error("Live tracklist is not available in this build")
+		}
+
 		const key = `${email}:${password}`
 		if (!this.promises[key]) {
 			this.promises[key] = signInWithEmailAndPassword(auth, email, password)

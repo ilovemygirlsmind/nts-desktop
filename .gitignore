@@ -1,3 +1,6 @@
 node_modules/
 dist/
 bundle/
+
+# NTS Firebase web config (copied from nts.live), kept local
+firebase.config.json

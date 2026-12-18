@@ -9,6 +9,24 @@
 	font-weight: bold;
 }
 
+/*
+ * Roboto Flex at its smallest optical size, made for tiny text: used for the
+ * song in the menu bar (drawn in this window). Baked from the variable font,
+ * because a canvas can't set the optical size. SIL Open Font License, see
+ * font/RobotoFlex-OFL.txt.
+ */
+@font-face {
+	font-family: "RobotoFlexMicro";
+	src: url("../font/RobotoFlexMicro-Regular.woff2") format("woff2");
+	font-weight: 400;
+}
+
+@font-face {
+	font-family: "RobotoFlexMicro";
+	src: url("../font/RobotoFlexMicro-SemiBold.woff2") format("woff2");
+	font-weight: 600;
+}
+
 body {
 	font-family: "UniversCondensed", Arial;
 	background: black;

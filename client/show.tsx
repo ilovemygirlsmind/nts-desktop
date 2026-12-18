@@ -1,9 +1,10 @@
-import { useCallback } from "react"
+import { type ReactNode, useCallback } from "react"
 
 import type { ShowInfo } from "~/app/show"
 
 import { Controls, formatDuration } from "./controls"
 import { electron } from "./electron"
+import { Sheet } from "./sheet"
 import { Tracklist } from "./tracklist/index"
 
 import css from "./show.module.css"
@@ -16,10 +17,23 @@ type Props = {
 	playing: boolean
 	duration: number
 	position: number
+	open: boolean
+	onOpenChange: (open: boolean) => void
+	corner?: ReactNode
 }
 
 export function Show(props: Props) {
-	const { show, onPlay, onStop, onSeek, playing, duration, position } = props
+	const {
+		show,
+		onPlay,
+		onStop,
+		onSeek,
+		playing,
+		duration,
+		position,
+		open,
+		onOpenChange,
+	} = props
 
 	const handleMyNTSClick = useCallback(function () {
 		electron.send("my-nts")
@@ -51,50 +65,67 @@ export function Show(props: Props) {
 
 	const { image, name, location, date, tracklist } = show
 
-	return (
-		<div className={css.show} data-show="true">
-			<div className={css.top}>
-				<img src={image} className={css.image} draggable={false} />
-				<div className={css.header}>
-					<div className={css.date}>{formatDate(date)}</div>
-				</div>
-				<div className={css.footer}>
-					<div className={css.location}>{location}</div>
-					<br />
-					<span className={css.name}>{name}</span>
-				</div>
+	const front = (
+		<div className={css.top}>
+			<img src={image} className={css.image} draggable={false} />
+			<div className={css.header}>
+				<div className={css.date}>{formatDate(date)}</div>
 			</div>
-
-			<Controls
-				show={show}
-				duration={duration}
-				position={position}
-				playing={playing}
-				onPlay={onPlay}
-				onStop={onStop}
-				onSeek={onSeek}
-			/>
-			{tracklist.length === 0 && (
-				<div className={css.notracklist}>No tracklist provided</div>
-			)}
-			<Tracklist
-				position={position}
-				onSeek={onSeek}
-				formatPosition={formatDuration}
-				tracklist={tracklist.map(function (track) {
-					const start = track.offset ?? track.offset_estimate ?? null
-					const duration = track.duration ?? track.duration_estimate ?? null
-					const end = start && duration ? start + duration : null
-
-					return {
-						title: track.title,
-						artist: track.artist,
-						start,
-						end,
-					}
-				})}
-			/>
+			<div className={css.footer}>
+				<div className={css.location}>{location}</div>
+				<br />
+				<span className={css.name}>{name}</span>
+			</div>
 		</div>
+	)
+
+	const tab =
+		tracklist.length > 0
+			? `Controls & ${tracklist.length} ${tracklist.length === 1 ? "track" : "tracks"}`
+			: "Controls"
+
+	return (
+		<Sheet
+			front={front}
+			title={<span className={css.panelName}>{name}</span>}
+			tab={tab}
+			open={open}
+			onOpenChange={onOpenChange}
+			corner={props.corner}
+			panel={
+				<>
+					<Controls
+						show={show}
+						duration={duration}
+						position={position}
+						playing={playing}
+						onPlay={onPlay}
+						onStop={onStop}
+						onSeek={onSeek}
+					/>
+					{tracklist.length === 0 && (
+						<div className={css.notracklist}>No tracklist provided</div>
+					)}
+					<Tracklist
+						position={position}
+						onSeek={onSeek}
+						formatPosition={formatDuration}
+						tracklist={tracklist.map(function (track) {
+							const start = track.offset ?? track.offset_estimate ?? null
+							const duration = track.duration ?? track.duration_estimate ?? null
+							const end = start && duration ? start + duration : null
+
+							return {
+								title: track.title,
+								artist: track.artist,
+								start,
+								end,
+							}
+						})}
+					/>
+				</>
+			}
+		/>
 	)
 }
 

@@ -1,7 +1,86 @@
+/* Now playing: the current track, pinned at the top of the panel. */
+.now {
+	padding: 0.5rem 0.5rem 0.6rem;
+	background: white;
+	color: black;
+}
+
+.label {
+	display: flex;
+	align-items: center;
+	gap: 0.3rem;
+	font-size: 0.65rem;
+	font-weight: bold;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	line-height: 1;
+	margin-bottom: 0.3rem;
+}
+
+.indicator {
+	color: red;
+	font-size: 0.55rem;
+}
+
+.nowRow {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+
+.nowInfo {
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	border: none;
+	background: none;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.nowArtist {
+	font-size: 1.05rem;
+	line-height: 1.15;
+	font-weight: bold;
+	text-transform: uppercase;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.nowTitle {
+	line-height: 1.2;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.now .services button {
+	opacity: 1;
+}
+
+/* On the white now-playing block, the icons are black on white. */
+.now .services {
+	--ink: black;
+	--ground: white;
+}
+
+.heading {
+	padding: 0.6rem 0.5rem 0.2rem;
+	font-size: 0.65rem;
+	font-weight: bold;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	opacity: 0.6;
+}
+
 .tracklist {
 	list-style: none;
 	margin: 0;
-	padding: 0.5rem 0;
+	padding: 0 0 0.5rem;
 }
 
 .track {
@@ -9,45 +88,31 @@
 	transition: background 200ms;
 	cursor: pointer;
 	display: flex;
-	justify-content: space-between;
-	align-items: start;
+	align-items: center;
+	gap: 0.25rem;
 
 	&.active {
-		background: rgba(76, 76, 76, 0.25);
+		background: rgba(255, 255, 255, 0.15);
 	}
 
 	&:hover {
-		background: rgba(76, 76, 76, 0.35) !important;
+		background: rgba(255, 255, 255, 0.1);
 	}
 
 	&:active {
-		/* background: rgba(76, 76, 76, 0.45); */
-		background: red;
+		background: rgba(255, 255, 255, 0.2);
 	}
 }
 
-.info {
-	width: 100%;
-}
-
-.artist {
-	text-transform: uppercase;
-	font-weight: bold;
-	flex-shrink: 1;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
 .time {
-	flex-grow: 0;
-	font-size: 0.75rem;
-	width: 38px;
 	flex-shrink: 0;
-	position: relative;
+	align-self: start;
+	width: 38px;
+	padding-top: 0.1rem;
+	font-size: 0.75rem;
 }
 
 .from {
-	cursor: pointer;
 	padding: 0.1rem 0.2rem;
 	margin: 0 -0.2rem;
 
@@ -60,4 +125,99 @@
 		background: white;
 		color: black;
 	}
+}
+
+.info {
+	flex: 1;
+	min-width: 0;
+}
+
+.artist {
+	text-transform: uppercase;
+	font-weight: bold;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* Spotify and YouTube buttons. In the list they appear when hovering a row. */
+.services {
+	--ink: white;
+	--ground: black;
+	display: flex;
+	flex-shrink: 0;
+	gap: 0.15rem;
+}
+
+.services button {
+	width: 1.6rem;
+	height: 1.6rem;
+	padding: 0.2rem;
+	border: none;
+	background: none;
+	cursor: pointer;
+	outline: none;
+}
+
+/*
+ * Outline icons that fill in on hover: the circle or rectangle fills solid and
+ * the mark inside turns into a cutout.
+ */
+.services svg {
+	display: block;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.services .shape {
+	fill: transparent;
+	stroke: var(--ink);
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+	transition: fill 150ms;
+}
+
+.services .mark {
+	fill: none;
+	stroke: var(--ink);
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	transition: stroke 150ms;
+}
+
+.services .markFill {
+	fill: var(--ink);
+	stroke: var(--ink);
+	stroke-width: 1;
+	stroke-linejoin: round;
+	transition: fill 150ms, stroke 150ms;
+}
+
+.services button:hover .shape {
+	fill: var(--ink);
+}
+
+.services button:hover .mark {
+	stroke: var(--ground);
+}
+
+.services button:hover .markFill {
+	fill: var(--ground);
+	stroke: var(--ground);
+}
+
+.rowServices {
+	opacity: 0;
+	transition: opacity 150ms;
+}
+
+.track:hover .rowServices {
+	opacity: 1;
 }
