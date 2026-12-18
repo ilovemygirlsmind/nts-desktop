@@ -22,12 +22,18 @@ export function Help(props: Props) {
 				The spacebar also works.
 			</p>
 			<p>
+				The third card has the NTS Infinite Mixtapes. Scroll up or down to turn the
+				dial, click an icon to pick a mixtape, and click it again (or the header) to
+				play.
+			</p>
+			<p>
 				To play a show from the archive, drag the link from your browser to the
 				menubar icon. A webloc file will work too.
 			</p>
 			<p>
-				On the archive show screen, you can scroll down to reveal the controls and
-				tracklist.
+				Scroll down on a card, click the tab at the bottom, or press T to open the
+				tracklist (and the controls for archive shows). Scroll back up or press Esc
+				to return. The Spotify and YouTube buttons on a track search for it there.
 			</p>
 			<p>Click a track in the tracklist to copy the information to the clipboard.</p>
 		</div>

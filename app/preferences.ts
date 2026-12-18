@@ -4,6 +4,8 @@ import { app } from "electron"
 
 export type Preferences = {
 	volume: number
+	/** The alias of the last selected Infinite Mixtape. */
+	mixtape?: string
 }
 
 const defaults = {

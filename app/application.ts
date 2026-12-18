@@ -29,7 +29,20 @@ import menubar from "../logos/menu.png"
 
 const loadURL = serve({ directory: "client" })
 
+export type TrackSearch = {
+	service: "spotify" | "youtube"
+	artist: string
+	title: string
+}
+
+type MixtapeMenu = {
+	list: { alias: string; title: string }[]
+	selected: string | null
+	playing: boolean
+}
+
 export class NTSApplication {
+	mixtapes: MixtapeMenu = { list: [], selected: null, playing: false }
 	window: BrowserWindow
 	tray: Tray
 	evts: EventEmitter
@@ -67,6 +80,12 @@ export class NTSApplication {
 		ipcMain.on("my-nts", () => this.openMyNTS())
 		ipcMain.on("explore", () => this.openExplore())
 		ipcMain.on("playing", this.handlePlaying.bind(this))
+		ipcMain.on("search-track", (_evt: IpcMainEvent, search: TrackSearch) =>
+			this.searchTrack(search),
+		)
+		ipcMain.on("mixtapes", (_evt: IpcMainEvent, mixtapes: MixtapeMenu) => {
+			this.mixtapes = mixtapes
+		})
 		ipcMain.on("chat", (_evt: IpcMainEvent, channel: number) =>
 			this.openChat(channel),
 		)
@@ -181,6 +200,10 @@ export class NTSApplication {
 		this.tray.popUpContextMenu(menu)
 	}
 
+	playMixtape(alias: string | null) {
+		this.window.webContents.send("play-mixtape", alias)
+	}
+
 	async openFile(filename: string) {
 		if (!filename.endsWith(".webloc")) {
 			this.evts.emit("error", "NTS Desktop can only open .webloc files")
@@ -228,6 +251,28 @@ export class NTSApplication {
 
 	openAbout() {
 		shell.openExternal("https://github.com/romeovs/nts-desktop")
+	}
+
+	// Opens a search for a track. NTS tracklists only have artist and title text,
+	// so a search is the most reliable way to land on the song.
+	searchTrack(search: TrackSearch) {
+		const query = encodeURIComponent(`${search.artist} ${search.title}`.trim())
+		if (!query) {
+			return
+		}
+
+		if (search.service === "spotify") {
+			// Use the Spotify app when it is installed, the web player otherwise.
+			const hasApp = app.getApplicationNameForProtocol("spotify://") !== ""
+			shell.openExternal(
+				hasApp
+					? `spotify:search:${query}`
+					: `https://open.spotify.com/search/${query}`,
+			)
+			return
+		}
+
+		shell.openExternal(`https://www.youtube.com/results?search_query=${query}`)
 	}
 
 	openTracklist(channel: number | string) {
@@ -338,6 +383,27 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 		{
 			label: "Open Favourites...",
 			click: () => application.openMyNTS(),
+		},
+		{ type: "separator" },
+		{
+			label: "Infinite Mixtapes",
+			enabled: application.mixtapes.list.length > 0,
+			submenu: [
+				...application.mixtapes.list.map((mixtape) => ({
+					label: mixtape.title,
+					type: "checkbox" as const,
+					checked:
+						application.mixtapes.playing &&
+						application.mixtapes.selected === mixtape.alias,
+					click: () => application.playMixtape(mixtape.alias),
+				})),
+				{ type: "separator" },
+				{
+					label: "Stop",
+					enabled: application.mixtapes.playing,
+					click: () => application.playMixtape(null),
+				},
+			],
 		},
 		{ type: "separator" },
 		{

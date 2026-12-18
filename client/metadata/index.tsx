@@ -2,6 +2,7 @@ import { useEffect } from "react"
 
 import type { ShowInfo } from "~/app/show"
 import type { InfoState } from "~/client/lib/live"
+import type { Mixtape } from "~/client/lib/mixtapes"
 import type { Stream } from "~/lib/stream"
 
 const artwork = [
@@ -12,9 +13,10 @@ const artwork = [
 ]
 
 export function useMetadata(
-	playing: Stream | "show" | null,
+	playing: Stream | "mixtape" | "show" | null,
 	show: ShowInfo | null,
 	live: InfoState,
+	mixtape: Mixtape | null,
 ) {
 	useEffect(
 		function () {
@@ -50,6 +52,20 @@ export function useMetadata(
 					navigator.mediaSession.metadata = null
 				}
 			}
+			if (playing === "mixtape") {
+				if (mixtape) {
+					const title = `NTS ${mixtape.title}`
+					document.title = title
+					navigator.mediaSession.metadata = new MediaMetadata({
+						title,
+						artist: "NTS Infinite Mixtapes",
+						artwork: [{ type: "image/jpeg", src: mixtape.picture }],
+					})
+				} else {
+					document.title = "NTS"
+					navigator.mediaSession.metadata = null
+				}
+			}
 			if (playing === "show") {
 				if (show) {
 					const title = `NTS - ${show.name}`
@@ -64,6 +80,6 @@ export function useMetadata(
 				}
 			}
 		},
-		[playing, show, live],
+		[playing, show, live, mixtape],
 	)
 }

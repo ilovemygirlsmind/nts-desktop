@@ -6,7 +6,7 @@ import { electron } from "./electron"
 import css from "./chat.module.css"
 
 type Props = {
-	channel: 1 | 2 | "show"
+	channel: 1 | 2 | "mixtape" | "show"
 }
 
 export function Chat(props: Props) {
@@ -27,7 +27,10 @@ export function Chat(props: Props) {
 		<button
 			type="button"
 			onClick={handleClick}
-			className={classnames(css.chat, channel === "show" && css.disable)}
+			className={classnames(
+				css.chat,
+				(channel === "show" || channel === "mixtape") && css.disable,
+			)}
 		>
 			<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
 				<path d="M493 391.73h-45.9v99.35l-128.18-99.35H118V144.92h375z" />

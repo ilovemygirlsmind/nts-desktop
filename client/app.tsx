@@ -7,10 +7,12 @@ import { type Stream, streams } from "~/lib/stream"
 import { electron } from "./electron"
 import { useLiveInfo } from "./lib/live"
 import { useLiveTracks } from "./lib/live-tracks"
+import { useMixtapes } from "./lib/mixtapes"
 import { usePreferences } from "./lib/preferences"
 import { useEvent } from "./lib/use-event"
 import { useKeydown } from "./lib/use-keydown"
 import { useOffline } from "./lib/use-offline"
+import { useSwipe } from "./lib/use-swipe"
 
 import { useMetadata } from "./metadata"
 
@@ -21,6 +23,7 @@ import { Chat } from "./chat"
 import { Help } from "./help"
 import { Login } from "./login"
 import { Mixcloud } from "./mixcloud"
+import { Mixtapes } from "./mixtapes"
 import { Notifications } from "./notifications"
 import { Offline } from "./offline"
 import { Player } from "./player"
@@ -33,15 +36,17 @@ import { Volume } from "./volume"
 
 import css from "./app.module.css"
 
-type Channel = Stream | "show"
+type Channel = Stream | "mixtape" | "show"
 
 const channelToIndex: Record<Channel, number> = {
 	1: 0,
 	2: 1,
-	show: 2,
+	mixtape: 2,
+	show: 3,
 }
 
-const indexToChannel: Channel[] = [1, 2, "show"]
+const indexToChannel: Channel[] = [1, 2, "mixtape", "show"]
+const cards = indexToChannel.length
 
 export function App() {
 	const [route, setRoute] = useState<"app" | "login">("app")
@@ -75,7 +80,19 @@ export function NTS() {
 	const [looped, setLooped] = useState(0)
 	const isOffline = useOffline()
 	const live = useLiveInfo({ skip: isOffline })
-	useMetadata(playing, show, live)
+	const mixtapes = useMixtapes({ skip: isOffline })
+	const mixtape =
+		mixtapes.data?.find((m) => m.alias === preferences.mixtape) ??
+		mixtapes.data?.[0] ??
+		null
+	useMetadata(playing, show, live, mixtape)
+
+	const selectMixtape = useCallback(
+		function (alias: string) {
+			updatePreferences((prefs) => ({ ...prefs, mixtape: alias }))
+		},
+		[updatePreferences],
+	)
 
 	const setVolume = useCallback(
 		function (fn: (volume: number) => number) {
@@ -86,14 +103,52 @@ export function NTS() {
 
 	const tracks1 = useLiveTracks(1)
 	const tracks2 = useLiveTracks(2)
-	const currentTracks = playing === 1 ? tracks1 : tracks2
+
+	// Which card has its tracklist panel open, if any.
+	const [panel, setPanel] = useState<Channel | null>(null)
+	const current = indexToChannel[index]
+	const hasPanel =
+		current === "show"
+			? Boolean(show)
+			: current === "mixtape"
+				? false
+				: (current === 1 ? tracks1 : tracks2).some(
+						(track) => track.stream === current && track.title,
+					)
+
+	const toggleTracklist = useCallback(
+		function () {
+			if (hasPanel) {
+				setPanel((open) => (open === current ? null : current))
+				return
+			}
+			if (current === 1 || current === 2) {
+				// No tracks here: fall back to the tracklist on nts.live.
+				electron.send("tracklist", current)
+			}
+		},
+		[hasPanel, current],
+	)
+
+	const handlePanel = useCallback(function (channel: Channel, open: boolean) {
+		setPanel((curr) => (open ? channel : curr === channel ? null : curr))
+	}, [])
+
+	// Switching cards always lands on the front of the next one.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset when the card changes
+	useEffect(
+		function () {
+			setPanel(null)
+		},
+		[index],
+	)
 
 	const next = useCallback(function () {
-		setIndex((idx) => (idx + 1) % 3)
+		setIndex((idx) => (idx + 1) % cards)
 	}, [])
 
 	const prev = useCallback(function () {
-		setIndex((idx) => (3 + idx - 1) % 3)
+		setIndex((idx) => (cards + idx - 1) % cards)
 	}, [])
 
 	const togglePlaying = useCallback(
@@ -129,11 +184,35 @@ export function NTS() {
 		electron.send("close")
 	}, [])
 
+	const handleEscape = useCallback(
+		function () {
+			// Close an open tracklist first, then the window.
+			if (panel !== null) {
+				setPanel(null)
+				return
+			}
+			close()
+		},
+		[panel, close],
+	)
+
 	useEffect(
 		function () {
 			electron.send("playing", playing)
 		},
 		[playing],
+	)
+
+	// Keep the menu bar icon's Infinite Mixtapes menu up to date.
+	useEffect(
+		function () {
+			electron.send("mixtapes", {
+				list: (mixtapes.data ?? []).map((m) => ({ alias: m.alias, title: m.title })),
+				selected: mixtape?.alias ?? null,
+				playing: playing === "mixtape",
+			})
+		},
+		[mixtapes.data, mixtape, playing],
 	)
 
 	const increaseVolume = useCallback(
@@ -152,10 +231,11 @@ export function NTS() {
 
 	useKeydown("ArrowRight", next)
 	useKeydown("ArrowLeft", prev)
+	useSwipe({ onSwipeLeft: next, onSwipeRight: prev })
 	useKeydown("?", () => setIsShowingHelp((x) => !x))
 	useKeydown(" ", togglePlaying, [playing, index])
-	useKeydown("Escape", close)
-	useKeydown("t", () => electron.send("tracklist", indexToChannel[index]), [index])
+	useKeydown("Escape", handleEscape, [handleEscape])
+	useKeydown("t", toggleTracklist, [toggleTracklist])
 	useKeydown("c", () => electron.send("chat", indexToChannel[index]), [index])
 	useKeydown("1", () => setPlaying(playing === 1 ? null : 1), [playing])
 	useKeydown("2", () => setPlaying(playing === 2 ? null : 2), [playing])
@@ -163,6 +243,20 @@ export function NTS() {
 	useKeydown("-", decreaseVolume)
 	useKeydown("ArrowUp", increaseVolume)
 	useKeydown("ArrowDown", decreaseVolume)
+
+	useEvent(
+		"play-mixtape",
+		function (alias: string | null) {
+			if (alias === null) {
+				stop("mixtape")
+				return
+			}
+			selectMixtape(alias)
+			setPlaying("mixtape")
+			setIndex(channelToIndex.mixtape)
+		},
+		[selectMixtape, stop],
+	)
 
 	useEvent("open-show", async function (show: ShowInfo) {
 		setShow(show)
@@ -180,6 +274,7 @@ export function NTS() {
 		"close",
 		function () {
 			setIsOpen(false)
+			setPanel(null)
 
 			if (!playing) {
 				return
@@ -200,16 +295,6 @@ export function NTS() {
 		},
 		[isOffline, stopAll],
 	)
-
-	const handleShowTracklist = useCallback(function () {
-		const all = document.querySelectorAll("[data-show]")
-		for (const el of all) {
-			el.scrollTo({
-				top: 220,
-				behavior: "smooth",
-			})
-		}
-	}, [])
 
 	const handleShowPlay = useCallback(function () {
 		setPlaying("show")
@@ -238,6 +323,8 @@ export function NTS() {
 					<ChannelCard
 						info={live.data?.channel1}
 						channel={1}
+						open={panel === 1}
+						onOpenChange={(open) => handlePanel(1, open)}
 						playing={playing === 1}
 						onPlay={() => setPlaying(1)}
 						onStop={stopAll}
@@ -248,6 +335,8 @@ export function NTS() {
 					<ChannelCard
 						info={live.data?.channel2}
 						channel={2}
+						open={panel === 2}
+						onOpenChange={(open) => handlePanel(2, open)}
 						playing={playing === 2}
 						onPlay={() => setPlaying(2)}
 						onStop={stopAll}
@@ -255,7 +344,19 @@ export function NTS() {
 					/>
 				</Slide>
 				<Slide>
+					<Mixtapes
+						mixtapes={mixtapes}
+						selected={mixtape?.alias ?? null}
+						onSelect={selectMixtape}
+						playing={playing === "mixtape"}
+						onPlay={() => setPlaying("mixtape")}
+						onStop={stopAll}
+					/>
+				</Slide>
+				<Slide>
 					<Show
+						open={panel === "show"}
+						onOpenChange={(open) => handlePanel("show", open)}
 						show={show}
 						onPlay={() => setPlaying("show")}
 						onStop={stopAll}
@@ -273,10 +374,8 @@ export function NTS() {
 				<Arrow direction="right" />
 			</button>
 			<Tracklist
-				channel={indexToChannel[index]}
-				hasShow={Boolean(show)}
-				onShowTracklist={handleShowTracklist}
-				hasTracks={currentTracks.length > 0}
+				disabled={current === "mixtape" || (current === "show" && !show)}
+				onClick={toggleTracklist}
 			/>
 			<Chat channel={indexToChannel[index]} />
 			<Player
@@ -293,6 +392,16 @@ export function NTS() {
 				onStop={() => stop(2)}
 				volume={preferences.volume}
 			/>
+			{mixtape && (
+				<Player
+					key={mixtape.alias}
+					src={mixtape.stream}
+					playing={playing === "mixtape"}
+					onPlay={() => setPlaying("mixtape")}
+					onStop={() => stop("mixtape")}
+					volume={preferences.volume}
+				/>
+			)}
 			{show?.source?.source === "mixcloud" && (
 				<Mixcloud
 					key={`${show?.source?.url}_${looped}_mixcloud`}
