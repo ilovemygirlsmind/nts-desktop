@@ -181,10 +181,12 @@ function ServiceButtons(props: ServiceButtonsProps) {
 				onClick={(evt) => search(evt, "spotify")}
 			>
 				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<circle className={css.shape} cx="12" cy="12" r="10.5" />
+					{/* Sized to balance the others optically: a circle reads larger
+					than a rectangle of the same width. */}
+					<circle className={css.shape} cx="12" cy="12" r="9.75" />
 					<path
 						className={css.mark}
-						d="M6.8 9.4c3.6-1.1 7.6-.8 10.6.9M7.4 12.5c2.9-.8 6-.5 8.6.8M8 15.4c2.3-.5 4.5-.3 6.5.6"
+						d="M7.17 9.59c3.34 -1.02 7.06 -0.74 9.84 0.84M7.73 12.46c2.69 -0.74 5.57 -0.46 7.99 0.74M8.29 15.16c2.14 -0.46 4.18 -0.28 6.04 0.56"
 					/>
 				</svg>
 			</button>
@@ -210,9 +212,10 @@ function ServiceButtons(props: ServiceButtonsProps) {
 				title="Find on Bandcamp"
 				onClick={(evt) => search(evt, "bandcamp")}
 			>
-				{/* Bandcamp's slanted parallelogram: an outline that fills in. */}
+				{/* Bandcamp's slanted parallelogram: an outline that fills in, as
+				tall as the YouTube rectangle. */}
 				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<path className={css.shape} d="M1.5 18 7.8 6h14.7l-6.3 12z" />
+					<path className={css.shape} d="M1.35 19 7.65 5h15l-6.3 14z" />
 				</svg>
 			</button>
 		</div>

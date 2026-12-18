@@ -87,10 +87,12 @@ export class NTSApplication {
 		this.watchTray(this.tray)
 		this.tray.setToolTip("NTS: click to open, right-click for the menu")
 		// Opened from here, a click closes the window. Opened from 1, 2 or the
-		// song, it stays open and nudges, so the click doesn't go unnoticed.
+		// song, it stays open, so the click scrolls or nudges instead.
 		this.tray.on("click", () => {
 			if (this.isOpen() && this.anchor !== this.tray) {
-				this.window.webContents.send("nudge")
+				// Opened from 1, 2 or the song: the window scrolls back up from
+				// a tracklist, or nudges if it is on the photo already.
+				this.window.webContents.send("logo-click")
 			} else if (this.clickCloses()) {
 				this.close()
 			} else {
@@ -112,6 +114,9 @@ export class NTSApplication {
 		ipcMain.on("init", this.syncPreferences.bind(this))
 
 		ipcMain.on("close", () => this.close())
+		ipcMain.on("logo-scrolled", () => {
+			this.anchor = this.tray
+		})
 		ipcMain.on("tracklist", (_evt: IpcMainEvent, channel: number | string) =>
 			this.openTracklist(channel),
 		)
@@ -209,6 +214,9 @@ export class NTSApplication {
 	closeOnBlur = false
 	/** When a menu bar item was last pressed. */
 	trayPressAt = 0
+
+	/** Counts openings, so a late "drawn" reveals only the latest. */
+	reveals = 0
 
 	/** Whether the pointer is over one of our menu bar items. */
 	overTray = false
@@ -487,6 +495,23 @@ export class NTSApplication {
 		const y = Math.round(trayPos.y + trayPos.height * yScale)
 
 		this.window.setPosition(x, y + 8, false)
+
+		// A hidden window doesn't redraw, so on showing, macOS would briefly
+		// put up the last frame it drew (an old card or scroll position). Show
+		// it see-through, and reveal it once the page has drawn its new state,
+		// or after a moment at the latest.
+		const reveal = ++this.reveals
+		const done = () => {
+			if (reveal === this.reveals) {
+				this.window.setOpacity(1)
+			}
+		}
+		this.window.setOpacity(0)
+		ipcMain.once("drawn", done)
+		setTimeout(() => {
+			ipcMain.removeListener("drawn", done)
+			done()
+		}, 150)
 		this.window.show()
 		this.window.focus()
 		this.liveTracks.subscribe()

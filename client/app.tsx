@@ -414,17 +414,31 @@ export function NTS() {
 		setLooped(0)
 	})
 
-	// Clicking the NTS logo while the window is open from 1, 2 or the song: a
-	// quick dim and back, to show the click landed. A placeholder for now.
-	useEvent("nudge", function () {
-		document.body.animate([{ opacity: 1 }, { opacity: 0.55 }, { opacity: 1 }], {
-			duration: 240,
-			easing: "ease-out",
-		})
-	})
+	// Clicking the NTS logo while the window is open from 1, 2 or the song:
+	// scroll back up from a tracklist (after which the next click closes), or
+	// otherwise a quick dim and back to show the click landed (a placeholder).
+	useEvent(
+		"logo-click",
+		function () {
+			if (panel !== null) {
+				setPanel(null)
+				// The window now answers to the logo: another click closes it.
+				electron.send("logo-scrolled")
+				return
+			}
+			document.body.animate([{ opacity: 1 }, { opacity: 0.55 }, { opacity: 1 }], {
+				duration: 240,
+				easing: "ease-out",
+			})
+		},
+		[panel],
+	)
 
 	useEvent("open", async function () {
 		setIsOpen(true)
+		// Tell the app once this state has been drawn, so it can show the
+		// window without a stale frame: two frames, so the paint has happened.
+		requestAnimationFrame(() => requestAnimationFrame(() => electron.send("drawn")))
 	})
 
 	useEvent(
@@ -540,12 +554,17 @@ export function NTS() {
 					</Slide>
 				</Slider>
 			</SheetMotion.Provider>
-			<button type="button" onClick={prev} className={css.prev}>
-				<Arrow direction="left" />
-			</button>
-			<button type="button" onClick={next} className={css.next}>
-				<Arrow direction="right" />
-			</button>
+			{/* The side chevrons belong to the cards, not over a tracklist. */}
+			{panel === null && (
+				<>
+					<button type="button" onClick={prev} className={css.prev}>
+						<Arrow direction="left" />
+					</button>
+					<button type="button" onClick={next} className={css.next}>
+						<Arrow direction="right" />
+					</button>
+				</>
+			)}
 			<Player
 				src={streams[1]}
 				playing={playing === 1}
