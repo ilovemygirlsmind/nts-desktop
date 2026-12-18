@@ -1,5 +1,6 @@
 import classnames from "classnames"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 
 import "./global.css"
 
@@ -279,6 +280,10 @@ export function NTS() {
 				list: (mixtapes.data ?? []).map((m) => ({ alias: m.alias, title: m.title })),
 				selected: mixtape?.alias ?? null,
 				playing: playing === "mixtape",
+				// For its button below the song on Windows.
+				dial: mixtape
+					? { title: mixtape.title, icon: mixtape.icon, color: mixtape.color }
+					: null,
 				// For the menu bar song: its name, icon and track feed.
 				current: heard
 					? {
@@ -333,7 +338,8 @@ export function NTS() {
 				0,
 				list.findIndex((m) => m.alias === mixtape?.alias),
 			)
-			selectMixtape(list[(at + by + list.length) % list.length].alias, "turn")
+			const { length } = list
+			selectMixtape(list[(((at + by) % length) + length) % length].alias, "turn")
 		},
 		[mixtapes.data, mixtape, selectMixtape],
 	)
@@ -361,6 +367,10 @@ export function NTS() {
 		},
 		[selectMixtape, stop],
 	)
+
+	// Scrolling over the mixtape button on Windows turns the dial. Right away,
+	// so that the next click of the wheel counts on from here.
+	useEvent("turn-mixtape", (by: number) => flushSync(() => turnDial(by)), [turnDial])
 
 	// The menu bar's 1 and 2 buttons and the menu's live channel items.
 	useEvent(
@@ -433,7 +443,7 @@ export function NTS() {
 	// back to its photo, or close if it is already showing.
 	useEvent(
 		"channel-click",
-		function (channel: 1 | 2) {
+		function (channel: Stream | "mixtape") {
 			const idx = channelToIndex[channel]
 			if (index !== idx) {
 				setIndex(idx)

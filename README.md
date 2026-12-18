@@ -68,6 +68,10 @@ arrow: drag them onto the taskbar to keep them in view. It works as on macOS, bu
   text. Click it for the tracklist, right-click it for options, and drag it
   anywhere. Over a taskbar that hides itself, it drops into the corner while the
   taskbar is away. `Show Song Strip` in the NTS icon's menu turns it on or off.
+- The 1 and 2 buttons can sit below the song instead of in the tray: pick
+  `Channel Buttons > Below the Song, with the Mixtape` in the NTS icon's menu. They
+  work as in the tray and stay when nothing plays. Scroll over the mixtape button
+  to change mixtapes.
 - To play an archive show, copy its link and pick `Play Copied Show Link` from the
   right-click menu, or drop the link or a `.url` file on the window.
 

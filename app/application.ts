@@ -28,7 +28,12 @@ import { type LiveTrack, NTSLiveTracks } from "./live-tracks"
 import { isOpenAtLogin, setOpenAtLogin } from "./login-item"
 import * as preferences from "./preferences"
 import { show } from "./show"
-import { SongStrip, type StripPlace } from "./song-strip"
+import {
+	SongStrip,
+	type StripButton,
+	type StripButtons,
+	type StripPlace,
+} from "./song-strip"
 import { Updates } from "./updates"
 import {
 	HIDDEN_FLAG,
@@ -67,6 +72,8 @@ type MixtapeMenu = {
 	list: { alias: string; title: string }[]
 	selected: string | null
 	playing: boolean
+	/** The mixtape the dial points at, which is heard once the dial rests. */
+	dial?: { title: string; icon: string; color: string } | null
 	/** The selected mixtape: its name, white icon and stream URL. */
 	current?: {
 		title: string
@@ -79,6 +86,9 @@ type MixtapeMenu = {
 
 type Live = 1 | 2
 
+/** Where the 1 and 2 buttons are: on Windows, "strip" is below the song. */
+type ChannelButtons = "tray" | "strip" | "hidden"
+
 export class NTSApplication {
 	mixtapes: MixtapeMenu = { list: [], selected: null, playing: false }
 	// What is playing (1, 2, "mixtape", "show" or null) and what's on live.
@@ -86,6 +96,7 @@ export class NTSApplication {
 	liveNames: Record<Live, string | null> = { 1: null, 2: null }
 	// The optional one-click play buttons for the live channels.
 	channelTrays: Partial<Record<Live, Tray>> = {}
+	channelButtons: ChannelButtons = "tray"
 	window: BrowserWindow
 	tray: Tray
 	evts: EventEmitter
@@ -222,7 +233,11 @@ export class NTSApplication {
 		globalShortcut.register(TOGGLE_SHORTCUT, () => this.toggle())
 
 		const prefs = await preferences.read()
-		if (prefs.menuBarButtons !== false) {
+		if (prefs.menuBarButtons === false) {
+			this.channelButtons = "hidden"
+		} else if (isWindows && prefs.stripButtons) {
+			this.channelButtons = "strip"
+		} else {
 			this.showChannelButtons()
 		}
 		this.notifySongs = prefs.notifySongs === true
@@ -420,7 +435,8 @@ export class NTSApplication {
 
 	handlePlaying(_evt: IpcMainEvent, channel: 1 | 2 | string | null) {
 		this.playing = channel
-		if (channel === "mixtape") {
+		// Below the song, the mixtape has a button of its own.
+		if (channel === "mixtape" && this.channelButtons !== "strip") {
 			this.mixtapeDisc = true
 		}
 		this.updateChannelButtons()
@@ -633,17 +649,27 @@ export class NTSApplication {
 	updateSongStrip() {
 		const mixtape = this.playingMixtape()
 		const live = this.playing === 1 || this.playing === 2 ? this.playing : null
-		if (!this.menuBarSong || (live === null && !mixtape)) {
+		const hasSong = this.menuBarSong && (live !== null || mixtape !== null)
+		const hasButtons = this.channelButtons === "strip"
+		if (!hasSong) {
 			// So that a song still being drawn doesn't bring it back.
 			this.songDrawing++
+		}
+		if (!hasSong && !hasButtons) {
 			this.songStrip?.destroy()
 			this.songStrip = null
 			return
 		}
 		if (!this.songStrip) {
 			const strip: SongStrip = new SongStrip(this.tray, this.songStripPlace, {
-				onClick: () => this.handleSongClick(strip),
-				onMenu: () => {
+				onClick: (button) =>
+					button ? this.clickStripButton(button) : this.handleSongClick(strip),
+				onTurn: (by) => this.window.webContents.send("turn-mixtape", by),
+				onMenu: (button) => {
+					if (button) {
+						this.rightClickStripButton(button)
+						return
+					}
 					this.close()
 					// From the tray, so that clicking elsewhere closes the menu:
 					// the strip can't take the focus that needs.
@@ -660,6 +686,12 @@ export class NTSApplication {
 			})
 			this.songStrip = strip
 		}
+		this.songStrip.expectsSong = this.menuBarSong
+		void this.songStrip.setButtons(hasButtons ? this.stripButtons() : null)
+		if (!hasSong) {
+			void this.songStrip.hideSong()
+			return
+		}
 		const track = this.playingTrack()
 		const name = this.playingName()
 		// Without a track (there are none until you log in), the show's name.
@@ -669,6 +701,57 @@ export class NTSApplication {
 				? ["Infinite Mixtapes", name]
 				: [name, (live && this.liveNames[live]) || "Now playing"]
 		void this.drawSong(lines, track?.stale)
+	}
+
+	/** Windows: how the buttons below the song look now. */
+	stripButtons(): StripButtons {
+		const live = (channel: Live) => {
+			const playing = this.playing === channel
+			return {
+				image: channelImage(channel, playing).toDataURL(),
+				color: null,
+				playing,
+				title: channelHint(channel, playing),
+			}
+		}
+		const { dial } = this.mixtapes
+		const playing = this.playing === "mixtape"
+		const hint = playing
+			? "click to show, right-click to stop"
+			: "click to play, right-click to show"
+		return {
+			1: live(1),
+			2: live(2),
+			mixtape: {
+				image: dial?.icon ?? null,
+				color: dial?.color ?? null,
+				playing,
+				title: dial ? `${dial.title}: ${hint}, scroll to change` : "",
+			},
+		}
+	}
+
+	/** The same as the buttons in the tray, and alike for the mixtape. */
+	clickStripButton(button: StripButton) {
+		if (button !== "mixtape") {
+			this.clickChannel(button === "1" ? 1 : 2)
+		} else if (this.playing !== "mixtape") {
+			if (this.mixtapes.selected) {
+				this.playMixtape(this.mixtapes.selected)
+			}
+		} else {
+			this.clickPlaying("mixtape")
+		}
+	}
+
+	rightClickStripButton(button: StripButton) {
+		if (button !== "mixtape") {
+			this.rightClickChannel(button === "1" ? 1 : 2)
+		} else if (this.playing === "mixtape") {
+			this.playMixtape(null)
+		} else {
+			this.showChannel("mixtape")
+		}
 	}
 
 	async setSongStripPlace(place: StripPlace | null) {
@@ -716,7 +799,7 @@ export class NTSApplication {
 			return
 		}
 		const { width, height } = nativeImage.createFromDataURL(url).getSize()
-		await this.songStrip?.show(
+		await this.songStrip?.showSong(
 			url,
 			{ width: width / display.scaleFactor, height: height / display.scaleFactor },
 			`${lines[0]} – ${lines[1]}`,
@@ -823,7 +906,7 @@ export class NTSApplication {
 		// With the 1 and 2 buttons in the menu bar, the logo stays plain. Without
 		// them, it gets the channel badge so you can still see what's playing.
 		const showBadge =
-			!this.channelTrays[1] && (this.playing === 1 || this.playing === 2)
+			this.channelButtons === "hidden" && (this.playing === 1 || this.playing === 2)
 		setTrayImage(
 			this.tray,
 			showBadge
@@ -887,9 +970,15 @@ export class NTSApplication {
 
 		if (isWindows) {
 			const strip = this.songStrip
-			const song =
-				strip && (tray === strip ? strip : { getBounds: () => strip.reserved() })
-			placeWindow(this.window, tray, WINDOW_SIZE, song)
+			const song = strip && {
+				getBounds: () => strip.reserved(tray === strip),
+			}
+			placeWindow(
+				this.window,
+				song && tray === strip ? song : tray,
+				WINDOW_SIZE,
+				song,
+			)
 		} else {
 			const trayPos = tray.getBounds()
 			const windowPos = this.window.getBounds()
@@ -959,11 +1048,45 @@ export class NTSApplication {
 	}
 
 	/** Opens the window, under that channel's menu bar button, on its card. */
-	showChannel(channel: Live) {
+	showChannel(channel: Live | "mixtape") {
 		this.window.webContents.send("show-channel", channel)
-		const tray = this.channelTrays[channel]
+		const tray = channel === "mixtape" ? null : this.channelTrays[channel]
 		if (!this.isOpen()) {
-			this.open(tray)
+			this.open(tray ?? this.songStrip ?? this.tray)
+		}
+	}
+
+	/**
+	 * While a channel plays (its red dot), a click brings it up and a
+	 * right-click stops it. Otherwise a click plays it and a right-click brings
+	 * it up.
+	 */
+	clickChannel(channel: Live) {
+		if (this.playing !== channel) {
+			this.playChannel(channel)
+		} else {
+			this.clickPlaying(channel)
+		}
+	}
+
+	rightClickChannel(channel: Live) {
+		if (this.playing === channel) {
+			this.playChannel(channel)
+		} else {
+			this.showChannel(channel)
+		}
+	}
+
+	/** A click on the button of what's playing. */
+	clickPlaying(channel: Live | "mixtape") {
+		if (this.isOpen()) {
+			// The window scrolls back to the photo, or closes if it is already
+			// there (it knows which).
+			this.window.webContents.send("channel-click", channel)
+		} else if (this.clickCloses()) {
+			this.close()
+		} else {
+			this.showChannel(channel)
 		}
 	}
 
@@ -977,28 +1100,9 @@ export class NTSApplication {
 			const tray = new Tray(channelIcon(channel, false))
 			setTrayImage(tray, channelIcon(channel, false))
 			tray.setIgnoreDoubleClickEvents(true)
-			// While a channel plays (its red dot), a click brings it up and a
-			// right-click stops it. Otherwise a click plays it and a right-click
-			// brings it up.
 			this.watchTray(tray)
-			tray.on("click", () => {
-				if (this.playing !== channel) {
-					this.playChannel(channel)
-				} else if (this.isOpen()) {
-					// The window scrolls back to the photo, or closes if it is
-					// already there (it knows which).
-					this.window.webContents.send("channel-click", channel)
-				} else if (this.clickCloses()) {
-					this.close()
-				} else {
-					this.showChannel(channel)
-				}
-			})
-			tray.on("right-click", () =>
-				this.playing === channel
-					? this.playChannel(channel)
-					: this.showChannel(channel),
-			)
+			tray.on("click", () => this.clickChannel(channel))
+			tray.on("right-click", () => this.rightClickChannel(channel))
 			this.channelTrays[channel] = tray
 		}
 		this.updateChannelButtons()
@@ -1019,22 +1123,24 @@ export class NTSApplication {
 				setTrayImage(tray, channelIcon(channel, playing))
 			}
 			// What a click and a right-click do depends on whether it plays.
-			tray?.setToolTip(
-				playing
-					? `NTS ${channel}: click to show, right-click to stop`
-					: `NTS ${channel}: click to play, right-click to show`,
-			)
+			tray?.setToolTip(channelHint(channel, playing))
 		}
 	}
 
-	async setChannelButtons(show: boolean) {
-		if (show) {
+	async setChannelButtons(where: ChannelButtons) {
+		this.channelButtons = where
+		if (where === "tray") {
 			this.showChannelButtons()
 		} else {
 			this.hideChannelButtons()
 		}
+		this.mixtapeDisc = where !== "strip" && this.playing === "mixtape"
 		this.updateIcon()
-		await this.storePreferences({ menuBarButtons: show })
+		this.updateSongTray(this.currentSong)
+		await this.storePreferences({
+			menuBarButtons: where !== "hidden",
+			stripButtons: where === "strip",
+		})
 		// The window keeps its own copy of the preferences: keep it current so it
 		// doesn't write the old value back.
 		await this.syncPreferences()
@@ -1263,20 +1369,34 @@ function trimmedIcon(
  * stopped icon is a template image that follows the menu bar's light or dark
  * look; the playing one is red.
  */
-function channelIcon(channel: 1 | 2, playing: boolean): NativeImage {
+/** What a click and a right-click on a channel's button do now. */
+function channelHint(channel: Live, playing: boolean): string {
+	return playing
+		? `NTS ${channel}: click to show, right-click to stop`
+		: `NTS ${channel}: click to play, right-click to show`
+}
+
+function channelFile(channel: Live, playing: boolean): string {
 	const files = {
 		1: [channelOne, channelOnePlaying],
 		2: [channelTwo, channelTwoPlaying],
 	}
-	const file = files[channel][playing ? 1 : 0]
+	return path.resolve(__dirname, files[channel][playing ? 1 : 0])
+}
+
+/** A channel's button as it was drawn: in black, or red while it plays. */
+function channelImage(channel: Live, playing: boolean): NativeImage {
+	return nativeImage.createFromPath(channelFile(channel, playing))
+}
+
+function channelIcon(channel: Live, playing: boolean): NativeImage {
 	if (isWindows) {
-		const image = nativeImage.createFromPath(path.resolve(__dirname, file))
-		return trayIcon(image, playing ? null : taskbarInk())
+		return trayIcon(channelImage(channel, playing), playing ? null : taskbarInk())
 	}
 	const icon = nativeImage.createEmpty()
 	icon.addRepresentation({
 		scaleFactor: 2,
-		buffer: readFileSync(path.resolve(__dirname, file)),
+		buffer: readFileSync(channelFile(channel, playing)),
 	})
 	icon.setTemplateImage(!playing)
 	return icon
@@ -1698,15 +1818,7 @@ function makeSongMenu(application: NTSApplication): Menu {
 		{ type: "separator" },
 		...songLookItems(application),
 		{ type: "separator" },
-		{
-			label: "Move Back over the Tray",
-			visible: isWindows,
-			enabled: application.songStripPlace !== null,
-			click: () => {
-				application.songStrip?.resetPlace()
-				void application.setSongStripPlace(null)
-			},
-		},
+		moveBackItem(application),
 		{
 			label: isWindows ? "Hide Song Strip" : "Hide Song from Menu Bar",
 			click: () => void application.setMenuBarSong(false),
@@ -1753,6 +1865,41 @@ function songItems(application: NTSApplication): MenuItemConstructorOptions[] {
 			enabled: Boolean(track),
 			click: () => search("lyrics"),
 		},
+	]
+}
+
+/** Undoes dragging the song strip somewhere. */
+function moveBackItem(application: NTSApplication): MenuItemConstructorOptions {
+	return {
+		label: "Move Back over the Tray",
+		visible: isWindows,
+		enabled: application.songStripPlace !== null,
+		click: () => {
+			application.songStrip?.resetPlace()
+			void application.setSongStripPlace(null)
+		},
+	}
+}
+
+/** Windows: where the 1 and 2 buttons are. */
+function channelButtonItems(
+	application: NTSApplication,
+): MenuItemConstructorOptions[] {
+	const places: [ChannelButtons, string][] = [
+		["tray", "In the Tray"],
+		["strip", "Below the Song, with the Mixtape"],
+		["hidden", "Hidden"],
+	]
+	return [
+		...places.map(([where, label]) => ({
+			label,
+			type: "radio" as const,
+			checked: application.channelButtons === where,
+			click: () => void application.setChannelButtons(where),
+		})),
+		{ type: "separator" },
+		// The buttons have no menu of their own, and the song isn't always there.
+		moveBackItem(application),
 	]
 }
 
@@ -1849,12 +1996,18 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 			click: () => application.openExplore(),
 		},
 		{ type: "separator" },
-		{
-			label: isWindows ? "Show 1 and 2 in the Tray" : "Show 1 and 2 in Menu Bar",
-			type: "checkbox",
-			checked: Boolean(application.channelTrays[1]),
-			click: (item) => void application.setChannelButtons(item.checked),
-		},
+		isWindows
+			? {
+					label: "Channel Buttons",
+					submenu: channelButtonItems(application),
+				}
+			: {
+					label: "Show 1 and 2 in Menu Bar",
+					type: "checkbox",
+					checked: application.channelButtons === "tray",
+					click: (item) =>
+						void application.setChannelButtons(item.checked ? "tray" : "hidden"),
+				},
 		{
 			label: isWindows ? "Show Song Strip" : "Show Song in Menu Bar",
 			type: "checkbox",

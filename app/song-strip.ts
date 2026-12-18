@@ -5,16 +5,33 @@ import { MARGIN, TASKBAR_HEIGHT } from "./windows"
 
 /**
  * The song playing now, in a small box over the tray: Windows' answer to the
- * song in the Mac's menu bar, as the tray only holds icons.
+ * song in the Mac's menu bar, as the tray only holds icons. The 1, 2 and
+ * mixtape buttons can sit in a row below it, and then stay when nothing plays.
  */
 
 /** Where the strip was dragged to. The edge is the one that stays put when a
- * longer or shorter song changes its width. */
-export type StripPlace = { edge: "left" | "right"; x: number; y: number }
+ * longer or shorter song changes its width. With buttons, so does the bottom. */
+export type StripPlace = {
+	edge: "left" | "right"
+	x: number
+	y: number
+	bottom?: number
+}
+
+export type StripButton = "1" | "2" | "mixtape"
+
+/** How a button looks: its image, on a disc of its colour while it plays. */
+export type StripButtons = Record<
+	StripButton,
+	{ image: string | null; color: string | null; playing: boolean; title: string }
+>
 
 type Handlers = {
-	onClick: () => void
-	onMenu: () => void
+	/** A click on one of the buttons, or (null) on the song. */
+	onClick: (button: StripButton | null) => void
+	onMenu: (button: StripButton | null) => void
+	/** The wheel turned over the mixtape button, by this many clicks. */
+	onTurn: (by: number) => void
 	onMoved: (place: StripPlace) => void
 	/** The strip moved up or down by itself, along with the taskbar. */
 	onShift: (dy: number) => void
@@ -22,6 +39,12 @@ type Handlers = {
 
 // Windows makes no window lower than 39 pixels, so fill that out evenly.
 const PADDING = { x: 8, y: 6 }
+
+// The row of buttons, and the space between it and the song.
+const ROW = { width: 120, height: 40 }
+const ROW_GAP = 4
+// The least to keep free for a song that may still come, over the buttons.
+const SONG_ROOM = 44
 
 // How often to look whether a taskbar that hides itself is showing, and how
 // long the strip takes to make room for it.
@@ -32,24 +55,65 @@ const page = `<!doctype html>
 <meta charset="utf-8">
 <style>
 	html, body { margin: 0; height: 100%; overflow: hidden; background: black; }
-	body { display: flex; align-items: center; justify-content: center; cursor: pointer; user-select: none; }
-	body:hover { background: #262626; }
+	body { display: flex; flex-direction: column; align-items: flex-end; cursor: pointer; user-select: none; }
+	body.left { align-items: flex-start; }
+	[hidden] { display: none !important; }
 	img { display: block; pointer-events: none; }
+	#song { flex: none; display: flex; align-items: center; justify-content: center; }
+	#row { flex: none; display: flex; width: ${ROW.width}px; height: ${ROW.height}px; margin-top: auto; }
+	#row div { flex: 1; display: flex; align-items: center; justify-content: center; }
+	#song:hover, #row div:hover { background: #262626; }
+	#row img { width: 22px; height: 22px; }
+	/* The idle 1 and 2 are drawn in black. */
+	#row .live:not(.playing) img { filter: invert(1); }
+	#row span { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid white; }
+	#row .playing span { border: none; }
+	#row span img { width: 14px; height: 14px; }
+	#row .empty { opacity: 0.4; }
 </style>
-<img id="song" alt="">
+<div id="song"><img alt=""></div>
+<div id="row">
+	<div class="live" data-button="1"><img alt="1"></div>
+	<div class="live" data-button="2"><img alt="2"></div>
+	<div data-button="mixtape"><span><img alt=""></span></div>
+</div>
 <script>
 	const song = document.getElementById("song")
-	electron.addListener("strip-song", (_evt, { url, width, height, title }) => {
-		song.src = url
-		song.style.width = width + "px"
-		song.style.height = height + "px"
-		song.alt = document.body.title = title
+	const row = document.getElementById("row")
+	electron.addListener("strip-state", (_evt, state) => {
+		document.body.className = state.align
+		song.hidden = !state.song
+		if (state.song) {
+			const { url, width, height, title, box } = state.song
+			const image = song.firstElementChild
+			image.src = url
+			image.style.width = width + "px"
+			image.style.height = height + "px"
+			image.alt = song.title = title
+			// On its own it fills the window, whatever size Windows made that.
+			song.style.width = state.buttons ? box.width + "px" : "100%"
+			song.style.height = state.buttons ? box.height + "px" : "100%"
+		}
+		row.hidden = !state.buttons
+		for (const button of state.buttons ? row.children : []) {
+			const { image, color, playing, title } = state.buttons[button.dataset.button]
+			const img = button.querySelector("img")
+			img.hidden = !image
+			if (image && img.src !== image) img.src = image
+			button.title = title
+			button.classList.toggle("playing", playing)
+			button.classList.toggle("empty", !image)
+			const disc = button.querySelector("span")
+			if (disc) disc.style.background = playing && color ? color : ""
+		}
 	})
+	const buttonAt = (evt) =>
+		evt.target.closest?.("[data-button]")?.dataset.button ?? null
 	let press = null
 	let dragging = false
 	addEventListener("pointerdown", (evt) => {
 		if (evt.button !== 0) return
-		press = { x: evt.screenX, y: evt.screenY }
+		press = { x: evt.screenX, y: evt.screenY, button: buttonAt(evt) }
 		dragging = false
 		document.body.setPointerCapture(evt.pointerId)
 		electron.send("strip-press")
@@ -62,8 +126,10 @@ const page = `<!doctype html>
 	})
 	addEventListener("pointerup", (evt) => {
 		if (!press || evt.button !== 0) return
+		const { button } = press
 		press = null
-		electron.send(dragging ? "strip-drop" : "strip-click")
+		if (dragging) electron.send("strip-drop")
+		else electron.send("strip-click", button)
 	})
 	addEventListener("pointercancel", () => {
 		if (press && dragging) electron.send("strip-drop")
@@ -71,15 +137,45 @@ const page = `<!doctype html>
 	})
 	addEventListener("contextmenu", (evt) => {
 		evt.preventDefault()
-		electron.send("strip-menu")
+		electron.send("strip-menu", buttonAt(evt))
+	})
+	// One click of the wheel is one mixtape, as on the dial: see mixtapes.tsx.
+	let wheel = 0
+	let wheelAt = 0
+	addEventListener("wheel", (evt) => {
+		if (buttonAt(evt) !== "mixtape" || !evt.wheelDeltaY) return
+		const units = -evt.wheelDeltaY
+		const rested = evt.timeStamp - wheelAt > 300
+		wheelAt = evt.timeStamp
+		wheel = rested || Math.sign(units) !== Math.sign(wheel) ? units : wheel + units
+		const clicks = Math.trunc(wheel / 120)
+		if (clicks !== 0) {
+			wheel -= clicks * 120
+			electron.send("strip-turn", clicks)
+		}
 	})
 </script>`
+
+type Song = {
+	url: string
+	width: number
+	height: number
+	title: string
+	/** The box around it. */
+	box: { width: number; height: number }
+}
 
 export class SongStrip {
 	window: BrowserWindow
 	ready: Promise<void>
 	place: StripPlace | null
 	size = { width: 1, height: 1 }
+	song: Song | null = null
+	buttons: StripButtons | null = null
+	/** Whether a song can show up over the buttons: keep room for it. */
+	expectsSong = true
+	/** The shape the window was last cut to. */
+	shape = ""
 	/** Where in the strip it was pressed, while it's dragged. */
 	grip = { x: 0, y: 0 }
 	dragging = false
@@ -121,12 +217,13 @@ export class SongStrip {
 			`data:text/html;charset=utf-8,${encodeURIComponent(page)}`,
 		)
 
-		const on = (name: string, handler: () => void) => {
+		const on = <A>(name: string, handler: (arg: A) => void) => {
 			ipcMain.removeAllListeners(name)
-			ipcMain.on(name, handler)
+			ipcMain.on(name, (_evt, arg: A) => handler(arg))
 		}
 		on("strip-click", handlers.onClick)
 		on("strip-menu", handlers.onMenu)
+		on("strip-turn", handlers.onTurn)
 		on("strip-press", () => {
 			this.dragging = false
 			this.stopShift()
@@ -141,16 +238,18 @@ export class SongStrip {
 		})
 		on("strip-drop", () => {
 			this.dragging = false
-			const { x, y, width } = this.window.getBounds()
+			const { x, y, width, height } = this.window.getBounds()
 			const { bounds } = screen.getDisplayMatching(this.window.getBounds())
 			const isRight = x + width / 2 > bounds.x + bounds.width / 2
 			this.place = {
 				edge: isRight ? "right" : "left",
 				x: isRight ? x + width : x,
 				y,
+				bottom: y + height,
 			}
-			// The song may have changed, and its width, on the way.
-			this.settle()
+			// The song may have changed, and its width, on the way, and the song
+			// and buttons line up on the side it's on now.
+			void this.arrange()
 			handlers.onMoved(this.place)
 		})
 	}
@@ -164,21 +263,76 @@ export class SongStrip {
 	}
 
 	/** Shows a song, drawn as an image of the given size. */
-	async show(url: string, image: { width: number; height: number }, title: string) {
-		await this.ready
-		if (this.window.isDestroyed()) {
-			return
-		}
-		this.window.webContents.send("strip-song", { url, ...image, title })
-		this.size = {
+	async showSong(
+		url: string,
+		image: { width: number; height: number },
+		title: string,
+	) {
+		const box = {
 			width: Math.ceil(image.width) + PADDING.x * 2,
 			height: Math.ceil(image.height) + PADDING.y * 2,
+		}
+		this.song = { url, ...image, title, box }
+		await this.arrange()
+	}
+
+	async hideSong() {
+		this.song = null
+		await this.arrange()
+	}
+
+	/** Shows the buttons below the song, or (null) takes them away. */
+	async setButtons(buttons: StripButtons | null) {
+		this.buttons = buttons
+		await this.arrange()
+	}
+
+	/** Lays out the song and the buttons, whichever there are. */
+	async arrange() {
+		await this.ready
+		if (this.window.isDestroyed() || (!this.song && !this.buttons)) {
+			return
+		}
+		const { song, buttons } = this
+		this.window.webContents.send("strip-state", {
+			song,
+			buttons,
+			align: this.place?.edge ?? "right",
+		})
+		this.size = {
+			width: Math.max(song?.box.width ?? 0, buttons ? ROW.width : 0),
+			height:
+				(song?.box.height ?? 0) +
+				(buttons ? ROW.height : 0) +
+				(song && buttons ? ROW_GAP : 0),
 		}
 		if (!this.dragging) {
 			this.settle()
 		}
 		if (!this.window.isVisible()) {
 			this.window.showInactive()
+		}
+	}
+
+	/**
+	 * Cuts the window to the song and the buttons, so that clicks beside and
+	 * between them go to whatever is behind.
+	 */
+	cut() {
+		const { song, buttons, size } = this
+		const left = this.place?.edge === "left"
+		const at = (width: number) => (left ? 0 : size.width - width)
+		const shape =
+			song && buttons
+				? [
+						{ x: at(song.box.width), y: 0, ...song.box },
+						{ x: at(ROW.width), y: size.height - ROW.height, ...ROW },
+					]
+				: []
+		const key = JSON.stringify(shape)
+		if (key !== this.shape) {
+			this.shape = key
+			this.window.setShape(shape)
 		}
 	}
 
@@ -244,7 +398,7 @@ export class SongStrip {
 	/** Back to its own corner, over the tray. */
 	resetPlace() {
 		this.place = null
-		this.settle()
+		void this.arrange()
 	}
 
 	/** Puts the strip where it belongs, for its size. */
@@ -252,7 +406,12 @@ export class SongStrip {
 		const { width, height } = this.size
 		if (this.place) {
 			const { edge, x, y } = this.place
-			this.setPosition(edge === "right" ? x - width : x, y)
+			if (this.buttons) {
+				// The buttons stay put as the song over them comes and goes.
+				this.place.bottom ??= y + height
+			}
+			const top = this.buttons ? (this.place.bottom ?? y) - height : y
+			this.setPosition(edge === "right" ? x - width : x, top)
 			return
 		}
 		// Already on its way: only the width can have changed.
@@ -282,9 +441,20 @@ export class SongStrip {
 		}
 	}
 
-	/** What to keep the player's window clear of: room for the taskbar too. */
-	reserved(): Rectangle {
-		return this.place ? this.getBounds() : this.corner(true)
+	/**
+	 * What to keep the player's window clear of: room for the taskbar too,
+	 * unless it opens by the strip itself and so moves along with it, and for
+	 * a song to come up over the buttons.
+	 */
+	reserved(anchored: boolean): Rectangle {
+		const at = this.place || anchored ? this.getBounds() : this.corner(true)
+		const room = ROW.height + ROW_GAP + SONG_ROOM
+		if (!this.buttons || !this.expectsSong || at.height >= room) {
+			return at
+		}
+		const { bounds } = screen.getDisplayMatching(at)
+		const y = Math.max(bounds.y, at.y + at.height - room)
+		return { ...at, y, height: room }
 	}
 
 	/** Moves the strip, keeping all of it on the screen. */
@@ -297,5 +467,6 @@ export class SongStrip {
 			x: Math.max(bounds.x, Math.min(bounds.x + bounds.width - width, at.x)),
 			y: Math.max(bounds.y, Math.min(bounds.y + bounds.height - height, at.y)),
 		})
+		this.cut()
 	}
 }

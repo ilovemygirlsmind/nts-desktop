@@ -10,6 +10,8 @@ export type Preferences = {
 	mixtape?: string
 	/** Show the one-click NTS 1 and NTS 2 buttons in the menu bar. */
 	menuBarButtons?: boolean
+	/** Windows: those buttons, and one for the mixtape, are below the song instead. */
+	stripButtons?: boolean
 	/** Show a notification when the playing live channel starts a new song. */
 	notifySongs?: boolean
 	/** Show the playing live channel's current song next to the menu bar logo. */
