@@ -2,6 +2,8 @@ import { promises as fs } from "node:fs"
 import path from "node:path"
 import { app } from "electron"
 
+import type { StripPlace } from "./song-strip"
+
 export type Preferences = {
 	volume: number
 	/** The alias of the last selected Infinite Mixtape. */
@@ -18,6 +20,8 @@ export type Preferences = {
 	songShorten?: boolean
 	/** How the menu bar song is set: two lines in NTS caps (default), two lines, or one line. */
 	songStyle?: "micro" | "univers" | "line"
+	/** Windows: where the song strip was dragged to, if it was. */
+	songStripPlace?: StripPlace
 }
 
 const defaults = {

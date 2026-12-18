@@ -1,5 +1,7 @@
 import classnames from "classnames"
 
+import { isWindows } from "./electron"
+
 import css from "./help.module.css"
 
 type Props = {
@@ -11,11 +13,15 @@ export function Help(props: Props) {
 	const { hide } = props
 	return (
 		<div className={classnames(css.help, hide && css.hide)}>
-			<p>Press Control-N from anywhere to open or close this window.</p>
+			<p>
+				Press {isWindows ? "Control-Alt-N" : "Control-N"} from anywhere to open or
+				close this window.
+			</p>
 			<p>
 				Use the arrows on the side of the window to navigate between the channels.
 				<br />
-				You can also use the arrow keys.
+				You can also use the arrow keys
+				{isWindows && ", drag a card left or right, or hold Shift and scroll"}.
 			</p>
 			<p>
 				Click the channel number to play or pause the channel.
@@ -28,9 +34,10 @@ export function Help(props: Props) {
 				again (or the header) to play.
 			</p>
 			<p>
-				To play a show from the archive, drag the link from your browser to the
-				menubar icon or onto this window. A webloc file will work too. Its card
-				appears after Infinite Mixtapes.
+				{isWindows
+					? "To play a show from the archive, copy its link, then right-click the NTS icon and pick Play Copied Show Link. You can also drop a link onto this window."
+					: "To play a show from the archive, drag the link from your browser to the menubar icon or onto this window. A webloc file will work too."}{" "}
+				Its card appears after Infinite Mixtapes.
 			</p>
 			<p>
 				Scroll down on a card, click the tab at the bottom of a show, or press T to

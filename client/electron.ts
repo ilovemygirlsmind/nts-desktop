@@ -1,5 +1,7 @@
 // defined in app/preload.js
 interface Electron {
+	/** "darwin" on a Mac, "win32" on Windows. */
+	platform: string
 	once(name: string, callback: (evt: Event, ...args: any[]) => void): void
 	addListener(
 		name: string,
@@ -13,3 +15,5 @@ interface Electron {
 
 // @ts-expect-error
 export const electron = window.electron as Electron
+
+export const isWindows = electron.platform === "win32"

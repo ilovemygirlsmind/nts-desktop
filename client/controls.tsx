@@ -48,7 +48,7 @@ export function Controls(props: Props) {
 			<button onClick={handlePlayClick} type="button" className={css.play}>
 				<PlayButton playing={playing} />
 			</button>
-			<div className={css.bar} onClick={handleClick} ref={ref}>
+			<div className={css.bar} onClick={handleClick} ref={ref} data-no-drag>
 				<div className={css.pos} style={{ width: `${width}%` }} />
 			</div>
 			{isEmpty && <div className={css.time}>--:--/--:--</div>}

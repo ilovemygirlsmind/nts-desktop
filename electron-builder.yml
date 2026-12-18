@@ -15,7 +15,16 @@ mac:
     - target: dmg
       arch:
         - universal
+  fileAssociations:
+    ext: webloc
+    role: Viewer
 
-fileAssociations:
-  ext: webloc
-  role: Viewer
+win:
+  icon: app/icon-windows.png
+  target:
+    - target: nsis
+      arch:
+        - x64
+
+nsis:
+  artifactName: NTS-Desktop-Setup-${version}.${ext}

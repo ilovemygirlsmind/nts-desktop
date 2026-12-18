@@ -59,8 +59,9 @@ export function Mixtapes(props: Props) {
 	const wheel = useRef(0)
 	const handleWheel = useCallback(
 		function (evt: WheelEvent) {
-			// Horizontal swipes are for moving between cards.
-			if (Math.abs(evt.deltaY) <= Math.abs(evt.deltaX)) {
+			// Horizontal swipes are for moving between cards, and so is scrolling
+			// with shift held.
+			if (evt.shiftKey || Math.abs(evt.deltaY) <= Math.abs(evt.deltaX)) {
 				return
 			}
 			wheel.current += evt.deltaY

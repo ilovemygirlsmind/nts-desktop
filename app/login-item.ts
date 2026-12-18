@@ -3,6 +3,8 @@ import os from "node:os"
 import path from "node:path"
 import { app } from "electron"
 
+import { HIDDEN_FLAG, isWindows } from "./windows"
+
 /**
  * Opening NTS Desktop at login.
  *
@@ -23,6 +25,9 @@ function bundlePath(): string {
 }
 
 export function isOpenAtLogin(): boolean {
+	if (isWindows) {
+		return app.getLoginItemSettings({ args: [HIDDEN_FLAG] }).openAtLogin
+	}
 	return app.getLoginItemSettings().openAtLogin || existsSync(agent)
 }
 
@@ -33,6 +38,11 @@ export function isOpenAtLogin(): boolean {
 export function setOpenAtLogin(
 	on: boolean,
 ): "enabled" | "requires-approval" | "off" {
+	if (isWindows) {
+		// Windows has no approval step, and doesn't mind unsigned apps.
+		app.setLoginItemSettings({ openAtLogin: on, args: [HIDDEN_FLAG] })
+		return on ? "enabled" : "off"
+	}
 	if (!on) {
 		app.setLoginItemSettings({ openAtLogin: false })
 		rmSync(agent, { force: true })

@@ -52,8 +52,30 @@ To open the app anyway, you can:
 System Preferences > Security & Privacy > General > Open Anyway
 ```
 
-I have only tested this app on macOS, so I can't guarantee it works on Linux or
-Windows. If people want to help me port it over, shoot me a message, PR's are welcome!
+### Windows
+
+Run `NTS-Desktop-Setup-<version>.exe`. The app isn't signed, so Windows may warn
+about it: choose `More info > Run anyway`.
+
+The app lives in the system tray. Windows 11 hides new tray icons behind the `^`
+arrow: drag them onto the taskbar to keep them in view. It works as on macOS, but:
+
+- `ctrl + alt + N` opens NTS Desktop, as `ctrl + N` is taken on Windows.
+- Drag a card left or right to move between channels, or hold `shift` and
+  scroll, if you have no trackpad to swipe on.
+- `ctrl + R` refreshes the app and `ctrl + Q` quits it.
+- The song playing is in a small strip over the tray, as the tray has no room for
+  text. Click it for the tracklist, right-click it for options, and drag it
+  anywhere. `Show Song Strip` in the NTS icon's menu turns it on or off.
+- To play an archive show, copy its link and pick `Play Copied Show Link` from the
+  right-click menu, or drop the link or a `.url` file on the window.
+
+To build it, run `pnpm install` (with the pnpm version in `.tool-versions`) and
+`node scripts/build-windows.mjs`. The installer ends up in `bundle/`.
+
+### Linux
+
+Not tested.
 
 ## Local Development
 

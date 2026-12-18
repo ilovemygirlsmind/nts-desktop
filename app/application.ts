@@ -17,6 +17,7 @@ import {
 	ipcMain,
 	nativeImage,
 	nativeTheme,
+	screen,
 	shell,
 } from "electron"
 import serve from "electron-serve"
@@ -27,6 +28,18 @@ import { type LiveTrack, NTSLiveTracks } from "./live-tracks"
 import { isOpenAtLogin, setOpenAtLogin } from "./login-item"
 import * as preferences from "./preferences"
 import { show } from "./show"
+import { SongStrip, type StripPlace } from "./song-strip"
+import {
+	HIDDEN_FLAG,
+	forgetTaskbarInk,
+	isWindows,
+	menuText,
+	placeWindow,
+	pointerOver,
+	shortcutURL,
+	taskbarInk,
+	trayIcon,
+} from "./windows"
 
 import channelOnePlaying from "../logos/channel-1-playing.png"
 import channelOne from "../logos/channel-1.png"
@@ -37,6 +50,11 @@ import menubarBadgeTwo from "../logos/menu-badge-2.png"
 import menubar from "../logos/menu.png"
 
 const loadURL = serve({ directory: "client" })
+
+const WINDOW_SIZE = { width: 360, height: 270 }
+
+// Control-N is free on a Mac, but on Windows it's "new window" everywhere.
+const TOGGLE_SHORTCUT = isWindows ? "Control+Alt+N" : "Control+N"
 
 export type TrackSearch = {
 	service: "spotify" | "youtube" | "bandcamp" | "discogs" | "lyrics"
@@ -82,6 +100,9 @@ export class NTSApplication {
 	currentSong: string | null = null
 	// The menu bar item showing the current song, when that's switched on.
 	songTray: Tray | null = null
+	/** On Windows, the song has a strip of its own instead. */
+	songStrip: SongStrip | null = null
+	songStripPlace: StripPlace | null = null
 
 	constructor(production: boolean) {
 		this.window = makeWindow()
@@ -164,6 +185,9 @@ export class NTSApplication {
 			"live-names",
 			(_evt: IpcMainEvent, names: Record<Live, string | null>) => {
 				this.liveNames = names
+				if (isWindows) {
+					this.updateSongTray(this.currentSong)
+				}
 			},
 		)
 		ipcMain.on("mixtapes", (_evt: IpcMainEvent, mixtapes: MixtapeMenu) => {
@@ -174,7 +198,10 @@ export class NTSApplication {
 		})
 		// The mixtape badge is drawn in the menu bar's ink: redraw it when
 		// the look changes between light and dark.
-		nativeTheme.on("updated", () => this.updateIcon())
+		nativeTheme.on("updated", () => this.redrawIcons())
+		if (isWindows) {
+			this.initWindows()
+		}
 		ipcMain.on("chat", (_evt: IpcMainEvent, channel: number) =>
 			this.openChat(channel),
 		)
@@ -189,14 +216,18 @@ export class NTSApplication {
 		app.on("will-quit", () => globalShortcut.unregisterAll())
 		app.on("activate", () => this.open())
 
-		globalShortcut.register("Control+N", () => this.toggle())
+		globalShortcut.register(TOGGLE_SHORTCUT, () => this.toggle())
 
 		const prefs = await preferences.read()
 		if (prefs.menuBarButtons !== false) {
 			this.showChannelButtons()
 		}
 		this.notifySongs = prefs.notifySongs === true
-		this.menuBarSong = prefs.menuBarSong === true
+		// On Windows the song is there unless it's switched off.
+		this.menuBarSong = isWindows
+			? prefs.menuBarSong !== false
+			: prefs.menuBarSong === true
+		this.songStripPlace = prefs.songStripPlace ?? null
 		this.songAlign = prefs.songAlign === "left" ? "left" : "right"
 		this.songShorten = prefs.songShorten === true
 		this.songStyle =
@@ -204,9 +235,75 @@ export class NTSApplication {
 				? prefs.songStyle
 				: "univers"
 
-		setTimeout(() => app.dock.hide(), 1500)
+		if (process.platform === "darwin") {
+			setTimeout(() => app.dock.hide(), 1500)
+		}
 		await this.liveTracks.init()
 		await this.loadClient()
+
+		// Windows tucks new tray icons away, so starting the app by hand shows
+		// the window: otherwise nothing seems to happen.
+		if (isWindows && !process.argv.includes(HIDDEN_FLAG)) {
+			this.open()
+		}
+	}
+
+	/** Whether the app is quitting, rather than just closing its window. */
+	quitting = false
+
+	/** What only Windows needs. */
+	initWindows() {
+		// Alt-F4 would destroy the window, and the player with it.
+		app.on("before-quit", () => {
+			this.quitting = true
+		})
+		this.window.on("close", (evt) => {
+			if (!this.quitting) {
+				evt.preventDefault()
+				this.close()
+			}
+		})
+
+		// Never seen, as the window has no frame, but its shortcuts work.
+		Menu.setApplicationMenu(
+			Menu.buildFromTemplate([
+				{
+					label: "NTS",
+					submenu: [
+						{
+							label: "Reload",
+							accelerator: "Control+R",
+							click: () => this.reload(),
+						},
+						{ role: "quit", accelerator: "Control+Q" },
+					],
+				},
+				{ role: "editMenu" },
+			]),
+		)
+
+		// Starting the app again opens the one already running, with the
+		// shortcut file it was given, if any.
+		app.on("second-instance", (_evt, argv) => {
+			const file = argv.slice(1).find((arg) => /\.(url|webloc)$/i.test(arg))
+			if (file) {
+				this.openFile(file)
+			}
+			this.open()
+		})
+
+		// Tray icons are drawn for the display's exact scale.
+		screen.on("display-metrics-changed", () => this.redrawIcons())
+	}
+
+	/** Draws the menu bar items again, for a new look or scale. */
+	redrawIcons() {
+		if (isWindows) {
+			forgetTaskbarInk()
+			this.updateChannelButtons()
+			this.updateSongTray(this.currentSong)
+		}
+		this.updateIcon()
 	}
 
 	login() {
@@ -261,7 +358,7 @@ export class NTSApplication {
 	/** Whether the pointer is over one of our menu bar items. */
 	overTray = false
 	/** The menu bar item the window last opened under. */
-	anchor: Tray | null = null
+	anchor: Tray | SongStrip | null = null
 
 	/** Notes a press on one of our menu bar items: see handleBlur. */
 	pressTray() {
@@ -296,7 +393,10 @@ export class NTSApplication {
 			if (!this.isOpen()) {
 				return
 			}
-			if (this.overTray || Date.now() - this.trayPressAt < 600) {
+			const overTray = isWindows
+				? pointerOver([this.tray, this.channelTrays[1], this.channelTrays[2]])
+				: this.overTray
+			if (overTray || Date.now() - this.trayPressAt < 600) {
 				this.window.focus()
 				return
 			}
@@ -314,12 +414,14 @@ export class NTSApplication {
 		this.syncSongs()
 	}
 
+	/** Whether anything outside the window shows songs (on Windows, the tooltip). */
+	showsSongs() {
+		return isWindows || this.notifySongs || this.menuBarSong
+	}
+
 	/** Whether the now-playing extras need live songs right now. */
 	wantsSongs() {
-		return (
-			(this.notifySongs || this.menuBarSong) &&
-			(this.playing === 1 || this.playing === 2)
-		)
+		return this.showsSongs() && (this.playing === 1 || this.playing === 2)
 	}
 
 	/** The mixtape playing now, if one is. */
@@ -336,7 +438,7 @@ export class NTSApplication {
 		}
 		// A mixtape's songs come from its own feed, followed only while it plays.
 		const mixtape = this.playingMixtape()
-		const follow = mixtape && (this.notifySongs || this.menuBarSong)
+		const follow = mixtape && this.showsSongs()
 		void this.liveTracks.followMixtape(
 			follow ? mixtapePathname(mixtape.stream) : null,
 		)
@@ -426,7 +528,26 @@ export class NTSApplication {
 		return this.playingMixtape()?.title ?? `NTS ${this.playing}`
 	}
 
+	/** Windows: the logo's tooltip says what's playing. */
+	updateTooltip(song: string | null) {
+		const live = this.playing === 1 || this.playing === 2 ? this.playing : null
+		if (live === null && !this.playingMixtape()) {
+			this.tray.setToolTip("NTS: click to open, right-click for the menu")
+			return
+		}
+		const what = song ?? (live ? this.liveNames[live] : null)
+		// Windows cuts tooltips off at 127 characters.
+		this.tray.setToolTip(
+			truncate(what ? `${this.playingName()}: ${what}` : this.playingName(), 127),
+		)
+	}
+
 	updateSongTray(song: string | null) {
+		if (isWindows) {
+			this.updateTooltip(song)
+			this.updateSongStrip()
+			return
+		}
 		const mixtape = this.playingMixtape()
 		const show =
 			this.menuBarSong &&
@@ -440,23 +561,7 @@ export class NTSApplication {
 			const tray = new Tray(nativeImage.createEmpty())
 			tray.setIgnoreDoubleClickEvents(true)
 			this.watchTray(tray)
-			// Open, the window scrolls to the tracklist, or closes if it is
-			// already there (it knows which). Closed, it opens on the tracklist.
-			tray.on("click", () => {
-				if (
-					this.isOpen() &&
-					(this.playing === 1 || this.playing === 2 || this.playing === "mixtape")
-				) {
-					// The window answers to the song again, so the logo scrolls
-					// back up from the tracklist rather than closing.
-					this.anchor = tray
-					this.window.webContents.send("song-click", this.playing)
-				} else if (this.clickCloses()) {
-					this.close()
-				} else {
-					this.showSongTracklist()
-				}
-			})
+			tray.on("click", () => this.handleSongClick(tray))
 			tray.on("right-click", () => {
 				this.close()
 				tray.popUpContextMenu(makeSongMenu(this))
@@ -490,6 +595,67 @@ export class NTSApplication {
 		void this.drawSong(lines, stale)
 	}
 
+	/**
+	 * A click on the song. Open, the window scrolls to the tracklist, or closes
+	 * if it is already there (it knows which). Closed, it opens on the tracklist.
+	 */
+	handleSongClick(song: Tray | SongStrip) {
+		if (
+			this.isOpen() &&
+			(this.playing === 1 || this.playing === 2 || this.playing === "mixtape")
+		) {
+			// The window answers to the song again, so the logo scrolls
+			// back up from the tracklist rather than closing.
+			this.anchor = song
+			this.window.webContents.send("song-click", this.playing)
+		} else if (this.clickCloses()) {
+			this.close()
+		} else {
+			this.showSongTracklist()
+		}
+	}
+
+	/** Windows: shows the song over the tray, while something plays. */
+	updateSongStrip() {
+		const mixtape = this.playingMixtape()
+		const live = this.playing === 1 || this.playing === 2 ? this.playing : null
+		if (!this.menuBarSong || (live === null && !mixtape)) {
+			// So that a song still being drawn doesn't bring it back.
+			this.songDrawing++
+			this.songStrip?.destroy()
+			this.songStrip = null
+			return
+		}
+		if (!this.songStrip) {
+			const strip: SongStrip = new SongStrip(this.songStripPlace, {
+				onClick: () => this.handleSongClick(strip),
+				onMenu: () => {
+					this.close()
+					// From the tray, so that clicking elsewhere closes the menu:
+					// the strip can't take the focus that needs.
+					this.tray.popUpContextMenu(makeSongMenu(this))
+				},
+				onMoved: (place) => void this.setSongStripPlace(place),
+			})
+			this.songStrip = strip
+		}
+		const track = this.playingTrack()
+		const name = this.playingName()
+		// Without a track (there are none until you log in), the show's name.
+		const lines: [string, string] = track
+			? [track.artist || name, track.title]
+			: mixtape
+				? ["Infinite Mixtapes", name]
+				: [name, (live && this.liveNames[live]) || "Now playing"]
+		void this.drawSong(lines, track?.stale)
+	}
+
+	async setSongStripPlace(place: StripPlace | null) {
+		this.songStripPlace = place
+		await this.storePreferences({ songStripPlace: place ?? undefined })
+		await this.syncPreferences()
+	}
+
 	// Each drawing gets a number, so a slow one can't replace a newer song.
 	songDrawing = 0
 
@@ -500,6 +666,10 @@ export class NTSApplication {
 	 */
 	async drawSong(lines: [string, string], stale = false) {
 		const drawing = ++this.songDrawing
+		if (isWindows) {
+			await this.drawSongStrip(lines, stale, drawing)
+			return
+		}
 		const url: string = await this.window.webContents.executeJavaScript(
 			`(${drawSongLines.toString()})(${JSON.stringify(lines)}, ${JSON.stringify(this.songAlign)}, ${!this.songShorten}, ${JSON.stringify(this.songStyle)}, ${stale})`,
 		)
@@ -510,6 +680,26 @@ export class NTSApplication {
 		image.addRepresentation({ scaleFactor: 2, dataURL: url })
 		image.setTemplateImage(true)
 		setTrayImage(this.songTray, image)
+	}
+
+	async drawSongStrip(lines: [string, string], stale: boolean, drawing: number) {
+		const display = screen.getPrimaryDisplay()
+		// A little larger than in the Mac's menu bar, which is sized for retina.
+		const zoom = 1.25
+		const scale = display.scaleFactor * zoom
+		const limit = Math.round(display.workArea.width / 3 / zoom)
+		const url: string = await this.window.webContents.executeJavaScript(
+			`(${drawSongLines.toString()})(${JSON.stringify(lines)}, ${JSON.stringify(this.songAlign)}, ${!this.songShorten}, ${JSON.stringify(this.songStyle)}, ${stale}, "white", ${scale}, ${limit})`,
+		)
+		if (drawing !== this.songDrawing) {
+			return
+		}
+		const { width, height } = nativeImage.createFromDataURL(url).getSize()
+		await this.songStrip?.show(
+			url,
+			{ width: width / display.scaleFactor, height: height / display.scaleFactor },
+			`${lines[0]} – ${lines[1]}`,
+		)
 	}
 
 	async setNotifySongs(on: boolean) {
@@ -530,7 +720,7 @@ export class NTSApplication {
 			return
 		}
 		if (!this.isOpen()) {
-			this.open(this.songTray ?? this.tray)
+			this.open(this.songStrip ?? this.songTray ?? this.tray)
 		}
 	}
 
@@ -616,7 +806,10 @@ export class NTSApplication {
 		setTrayImage(
 			this.tray,
 			showBadge
-				? makeBadgeIcon(this.playing === 1 ? menubarBadgeOne : menubarBadgeTwo)
+				? isWindows
+					? // No room for a badge: the red 1 or 2 takes the logo's place.
+						channelIcon(this.playing === 1 ? 1 : 2, true)
+					: makeBadgeIcon(this.playing === 1 ? menubarBadgeOne : menubarBadgeTwo)
 				: makeIcon(),
 		)
 	}
@@ -632,7 +825,11 @@ export class NTSApplication {
 		playing: boolean,
 		drawing: number,
 	) {
-		const ink = nativeTheme.shouldUseDarkColors ? "white" : "black"
+		const ink = isWindows
+			? taskbarInk()
+			: nativeTheme.shouldUseDarkColors
+				? "white"
+				: "black"
 		const logo = logoAlpha()
 		let url: string | null = null
 		try {
@@ -649,24 +846,36 @@ export class NTSApplication {
 			setTrayImage(this.tray, makeIcon())
 			return
 		}
+		if (isWindows) {
+			// A tray icon only has room for the disc: leave the letters off.
+			const disc = nativeImage
+				.createFromDataURL(url)
+				.crop({ x: 0, y: 3, width: 38, height: 38 })
+			setTrayImage(this.tray, trayIcon(disc, null))
+			return
+		}
 		const image = nativeImage.createEmpty()
 		image.addRepresentation({ scaleFactor: 2, dataURL: url })
 		setTrayImage(this.tray, image)
 	}
 
 	/** Opens the window under a menu bar item (the NTS logo by default). */
-	open(tray: Tray = this.tray) {
+	open(tray: Tray | SongStrip = this.tray) {
 		this.anchor = tray
 		this.window.webContents.send("open")
 
-		const trayPos = tray.getBounds()
-		const windowPos = this.window.getBounds()
+		if (isWindows) {
+			placeWindow(this.window, tray, WINDOW_SIZE, this.songStrip)
+		} else {
+			const trayPos = tray.getBounds()
+			const windowPos = this.window.getBounds()
 
-		const yScale = process.platform === "darwin" ? 1 : 10
-		const x = Math.round(trayPos.x + trayPos.width / 2 - windowPos.width / 2)
-		const y = Math.round(trayPos.y + trayPos.height * yScale)
+			const yScale = process.platform === "darwin" ? 1 : 10
+			const x = Math.round(trayPos.x + trayPos.width / 2 - windowPos.width / 2)
+			const y = Math.round(trayPos.y + trayPos.height * yScale)
 
-		this.window.setPosition(x, y + 8, false)
+			this.window.setPosition(x, y + 8, false)
+		}
 
 		// A hidden window doesn't redraw, so on showing, macOS would briefly
 		// put up the last frame it drew (an old card or scroll position). Show
@@ -812,8 +1021,18 @@ export class NTSApplication {
 	}
 
 	async openFile(filename: string) {
+		// What dragging a link out of a browser makes on Windows.
+		if (isWindows && /\.url$/i.test(filename)) {
+			const url = shortcutURL(readFileSync(filename, "utf-8"))
+			this.openURL(url ?? "")
+			return
+		}
+
 		if (!filename.endsWith(".webloc")) {
-			this.evts.emit("error", "NTS Desktop can only open .webloc files")
+			this.evts.emit(
+				"error",
+				`NTS Desktop can only open ${isWindows ? ".url and " : ""}.webloc files`,
+			)
 			return
 		}
 
@@ -838,7 +1057,9 @@ export class NTSApplication {
 		const { filePaths, canceled } = await dialog.showOpenDialog({
 			message: "Select a link to an archive show",
 			properties: ["openFile"],
-			filters: [{ name: "links", extensions: ["webloc"] }],
+			filters: [
+				{ name: "links", extensions: isWindows ? ["url", "webloc"] : ["webloc"] },
+			],
 		})
 
 		if (canceled) {
@@ -948,9 +1169,11 @@ export class NTSApplication {
 function makeWindow(): BrowserWindow {
 	// Initialise window
 	const window = new BrowserWindow({
-		width: 360,
-		height: 270,
+		...WINDOW_SIZE,
 		show: false,
+		// It lives in the tray, not among the open windows.
+		skipTaskbar: isWindows,
+		backgroundColor: isWindows ? "#000000" : undefined,
 		frame: false,
 		resizable: false,
 		alwaysOnTop: true,
@@ -974,6 +1197,10 @@ function makeWindow(): BrowserWindow {
 
 /** The plain NTS logo, trimmed to the letters so they sit centred. */
 function makeIcon(): NativeImage {
+	if (isWindows) {
+		const logo = nativeImage.createFromPath(path.resolve(__dirname, menubar))
+		return trayIcon(logo, taskbarInk())
+	}
 	return trimmedIcon(menubar, { x: 34, y: 47, width: 236, height: 204 }, 17)
 }
 
@@ -1018,6 +1245,10 @@ function channelIcon(channel: 1 | 2, playing: boolean): NativeImage {
 		2: [channelTwo, channelTwoPlaying],
 	}
 	const file = files[channel][playing ? 1 : 0]
+	if (isWindows) {
+		const image = nativeImage.createFromPath(path.resolve(__dirname, file))
+		return trayIcon(image, playing ? null : taskbarInk())
+	}
 	const icon = nativeImage.createEmpty()
 	icon.addRepresentation({
 		scaleFactor: 2,
@@ -1171,7 +1402,8 @@ async function drawLogoBadge(
 /**
  * Runs in the window: draws two lines of small text, stacked, at 2x for retina,
  * and returns it as a PNG data URL. Black on transparent, so it can be a
- * template image that follows the menu bar's light or dark look.
+ * template image that follows the menu bar's light or dark look. Windows asks
+ * for its own ink, scale and longest line.
  */
 async function drawSongLines(
 	lines: [string, string],
@@ -1179,11 +1411,13 @@ async function drawSongLines(
 	fullLength: boolean,
 	style: SongStyle,
 	stale = false,
+	ink = "black",
+	scale = 2,
+	limit = Number.POSITIVE_INFINITY,
 ): Promise<string> {
-	const scale = 2
 	const height = 22
 	// Cut long text short with an ellipsis, unless asked for the whole thing.
-	const maxWidth = fullLength ? Number.POSITIVE_INFINITY : 150
+	const maxWidth = fullLength ? limit : 150
 	// Roboto Flex at its micro optical size and NTS's Univers Condensed (see
 	// client/global.css), with the system font as a fallback.
 	const micro = 'RobotoFlexMicro, system-ui, "Helvetica Neue", sans-serif'
@@ -1296,10 +1530,10 @@ async function drawSongLines(
 		oneLine ? widths[0] + gap + widths[1] : Math.max(...widths),
 	)
 
-	canvas.width = Math.max(1, width) * scale
-	canvas.height = height * scale
+	canvas.width = Math.ceil(Math.max(1, width) * scale)
+	canvas.height = Math.round(height * scale)
 	ctx.scale(scale, scale)
-	ctx.fillStyle = "black"
+	ctx.fillStyle = ink
 	// A template image's alpha is all the menu bar uses, so this draws the
 	// song faded in both light and dark mode.
 	ctx.globalAlpha = stale ? 0.4 : 1
@@ -1361,6 +1595,9 @@ function makeTray(): Tray {
  */
 function setTrayImage(tray: Tray, image: NativeImage) {
 	tray.setImage(image)
+	if (isWindows) {
+		return
+	}
 	for (const delay of [0, 100]) {
 		setTimeout(() => {
 			if (!tray.isDestroyed()) {
@@ -1426,13 +1663,39 @@ function songText(track: { artist: string; title: string }): string {
 
 function makeSongMenu(application: NTSApplication): Menu {
 	const track = application.playingTrack()
-	const search = (service: TrackSearch["service"]) =>
-		track && application.searchTrack({ service, ...track })
 	return Menu.buildFromTemplate([
 		{
-			label: track ? truncate(songText(track), 60) : application.playingName(),
+			label: menuText(
+				track ? truncate(songText(track), 60) : application.playingName(),
+			),
 			enabled: false,
 		},
+		...songItems(application),
+		{ type: "separator" },
+		...songLookItems(application),
+		{ type: "separator" },
+		{
+			label: "Move Back over the Tray",
+			visible: isWindows,
+			enabled: application.songStripPlace !== null,
+			click: () => {
+				application.songStrip?.resetPlace()
+				void application.setSongStripPlace(null)
+			},
+		},
+		{
+			label: isWindows ? "Hide Song Strip" : "Hide Song from Menu Bar",
+			click: () => void application.setMenuBarSong(false),
+		},
+	])
+}
+
+/** What can be done with the song playing now: find it, or copy it. */
+function songItems(application: NTSApplication): MenuItemConstructorOptions[] {
+	const track = application.playingTrack()
+	const search = (service: TrackSearch["service"]) =>
+		track && application.searchTrack({ service, ...track })
+	return [
 		{
 			label: "Find on Spotify",
 			enabled: Boolean(track),
@@ -1466,14 +1729,7 @@ function makeSongMenu(application: NTSApplication): Menu {
 			enabled: Boolean(track),
 			click: () => search("lyrics"),
 		},
-		{ type: "separator" },
-		...songLookItems(application),
-		{ type: "separator" },
-		{
-			label: "Hide Song from Menu Bar",
-			click: () => void application.setMenuBarSong(false),
-		},
-	])
+	]
 }
 
 async function makeMenu(application: NTSApplication): Promise<Menu> {
@@ -1485,22 +1741,34 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 		const name = application.liveNames[channel]
 		return {
 			// Same text either way; only the symbol says whether it's playing.
-			label: `${playing ? "■" : "▶"}  NTS ${channel}${name ? `   ${name}` : ""}`,
+			label: `${playing ? "■" : "▶"}  NTS ${channel}${name ? `   ${menuText(name)}` : ""}`,
 			click: () => application.playChannel(channel),
 		}
 	})
+
+	// On Windows the song strip can be hidden, so its menu is in here as well.
+	const track = isWindows ? application.playingTrack() : null
+	const song: MenuItemConstructorOptions[] = track
+		? [
+				{
+					label: menuText(truncate(songText(track), 60)),
+					submenu: songItems(application),
+				},
+			]
+		: []
 
 	// Grouped from most used to least: listening, archive shows, nts.live
 	// pages, settings, then the app itself.
 	return Menu.buildFromTemplate([
 		...live,
+		...song,
 		{ type: "separator" },
 		{
 			label: "Infinite Mixtapes",
 			enabled: application.mixtapes.list.length > 0,
 			submenu: [
 				...application.mixtapes.list.map((mixtape) => ({
-					label: mixtape.title,
+					label: menuText(mixtape.title),
 					type: "checkbox" as const,
 					checked:
 						application.mixtapes.playing &&
@@ -1521,10 +1789,16 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 			click: () => application.browse(),
 		},
 		{
+			// Links can't be dropped on a tray icon: copying one is easier.
+			label: "Play Copied Show Link",
+			visible: isWindows,
+			click: () => void application.openURL(clipboard.readText().trim()),
+		},
+		{
 			label: "Recent Archive Shows",
 			submenu: [
 				...h.map((entry) => ({
-					label: entry.name,
+					label: menuText(entry.name),
 					click: () => void application.openURL(entry.url),
 				})),
 				{
@@ -1552,13 +1826,13 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 		},
 		{ type: "separator" },
 		{
-			label: "Show 1 and 2 in Menu Bar",
+			label: isWindows ? "Show 1 and 2 in the Tray" : "Show 1 and 2 in Menu Bar",
 			type: "checkbox",
 			checked: Boolean(application.channelTrays[1]),
 			click: (item) => void application.setChannelButtons(item.checked),
 		},
 		{
-			label: "Show Song in Menu Bar",
+			label: isWindows ? "Show Song Strip" : "Show Song in Menu Bar",
 			type: "checkbox",
 			checked: application.menuBarSong,
 			click: (item) => void application.setMenuBarSong(item.checked),
@@ -1579,7 +1853,7 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 			click: () => application.openAbout(),
 		},
 		{
-			label: "Open at Login",
+			label: isWindows ? "Start with Windows" : "Open at Login",
 			type: "checkbox",
 			checked: isOpenAtLogin(),
 			click: (item) => void application.setOpenAtLogin(item.checked),

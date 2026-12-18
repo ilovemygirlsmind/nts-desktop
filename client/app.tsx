@@ -1,10 +1,11 @@
+import classnames from "classnames"
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import "./global.css"
 
 import { type Stream, streams } from "~/lib/stream"
 
-import { electron } from "./electron"
+import { electron, isWindows } from "./electron"
 import { useLiveInfo } from "./lib/live"
 import { useLiveTracks } from "./lib/live-tracks"
 import { useMixtapes } from "./lib/mixtapes"
@@ -587,7 +588,12 @@ export function NTS() {
 		<>
 			<Splash hide={!live.loading} />
 			<SheetMotion.Provider value={isOpen && !jumpToPanel}>
-				<Slider index={index} animate={isOpen && !jumpToPanel}>
+				<Slider
+					index={index}
+					animate={isOpen && !jumpToPanel}
+					onNext={next}
+					onPrev={prev}
+				>
 					<Slide>
 						<ChannelCard
 							info={live.data?.channel1}
@@ -645,10 +651,20 @@ export function NTS() {
 			{/* The side chevrons belong to the cards, not over a tracklist. */}
 			{panel === null && (
 				<>
-					<button type="button" onClick={prev} className={css.prev}>
+					<button
+						type="button"
+						onClick={prev}
+						className={classnames(css.prev, isWindows && css.visible)}
+						data-drag
+					>
 						<Arrow direction="left" />
 					</button>
-					<button type="button" onClick={next} className={css.next}>
+					<button
+						type="button"
+						onClick={next}
+						className={classnames(css.next, isWindows && css.visible)}
+						data-drag
+					>
 						<Arrow direction="right" />
 					</button>
 				</>

@@ -1,6 +1,7 @@
 const { contextBridge, ipcRenderer, webUtils } = require("electron")
 
 contextBridge.exposeInMainWorld("electron", {
+	platform: process.platform,
 	once: function (...args) {
 		return ipcRenderer.once(...args)
 	},
