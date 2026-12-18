@@ -12,7 +12,8 @@ const WHEEL_STEP = 40
 type Props = {
 	mixtapes: MixtapesState
 	selected: string | null
-	onSelect: (alias: string) => void
+	/** "turn" while scrolling the dial: the sound waits for it to rest. */
+	onSelect: (alias: string, how?: "turn" | "pick") => void
 	playing: boolean
 	onPlay: () => void
 	onStop: () => void
@@ -50,7 +51,7 @@ export function Mixtapes(props: Props) {
 			if (count === 0) {
 				return
 			}
-			onSelect(list[mod(index + by, count)].alias)
+			onSelect(list[mod(index + by, count)].alias, "turn")
 		},
 		[list, index, count, onSelect],
 	)

@@ -48,6 +48,9 @@ const channelToIndex: Record<Channel, number> = {
 }
 
 const indexToChannel: Channel[] = [1, 2, "mixtape", "show"]
+
+// How long the dial has to rest after scrolling before its mixtape loads.
+const DIAL_SETTLE_MS = 350
 const cards = indexToChannel.length
 
 export function App() {
@@ -83,15 +86,37 @@ export function NTS() {
 	const isOffline = useOffline()
 	const live = useLiveInfo({ skip: isOffline })
 	const mixtapes = useMixtapes({ skip: isOffline })
+	// The mixtape the dial points at.
 	const mixtape =
 		mixtapes.data?.find((m) => m.alias === preferences.mixtape) ??
 		mixtapes.data?.[0] ??
 		null
-	useMetadata(playing, show, live, mixtape)
+	// The mixtape actually loaded and heard. Turning the dial by scrolling
+	// or with the arrow keys passes many mixtapes in a moment; loading each
+	// one's stream in turn used up the connections until the last one stalled
+	// in silence. So the sound follows the dial once it rests.
+	const [heardAlias, setHeardAlias] = useState<string | null>(null)
+	const heard = mixtapes.data?.find((m) => m.alias === heardAlias) ?? mixtape ?? null
+	const settling = useRef<ReturnType<typeof setTimeout> | null>(null)
+	useEffect(() => () => clearTimeout(settling.current ?? undefined), [])
+	useMetadata(playing, show, live, heard)
 
+	// Picking a mixtape plays it, like tuning a radio: a click straight away,
+	// a turn of the dial once it rests. Only these do: swiping to the card
+	// or opening the window doesn't start anything.
 	const selectMixtape = useCallback(
-		function (alias: string) {
+		function (alias: string, how: "turn" | "pick" = "pick") {
 			updatePreferences((prefs) => ({ ...prefs, mixtape: alias }))
+			clearTimeout(settling.current ?? undefined)
+			function tune() {
+				setHeardAlias(alias)
+				setPlaying("mixtape")
+			}
+			if (how === "pick") {
+				tune()
+				return
+			}
+			settling.current = setTimeout(tune, DIAL_SETTLE_MS)
 		},
 		[updatePreferences],
 	)
@@ -216,12 +241,12 @@ export function NTS() {
 				selected: mixtape?.alias ?? null,
 				playing: playing === "mixtape",
 				// For the menu bar song: its name, icon and track feed.
-				current: mixtape
-					? { title: mixtape.title, icon: mixtape.icon, stream: mixtape.stream }
+				current: heard
+					? { title: heard.title, icon: heard.icon, stream: heard.stream }
 					: null,
 			})
 		},
-		[mixtapes.data, mixtape, playing],
+		[mixtapes.data, mixtape, heard, playing],
 	)
 
 	const increaseVolume = useCallback(
@@ -264,7 +289,7 @@ export function NTS() {
 				0,
 				list.findIndex((m) => m.alias === mixtape?.alias),
 			)
-			selectMixtape(list[(at + by + list.length) % list.length].alias)
+			selectMixtape(list[(at + by + list.length) % list.length].alias, "turn")
 		},
 		[mixtapes.data, mixtape, selectMixtape],
 	)
@@ -592,10 +617,10 @@ export function NTS() {
 				onStop={() => stop(2)}
 				volume={preferences.volume}
 			/>
-			{mixtape && (
+			{heard && (
 				<Player
-					key={mixtape.alias}
-					src={mixtape.stream}
+					key={heard.alias}
+					src={heard.stream}
 					playing={playing === "mixtape"}
 					onPlay={() => setPlaying("mixtape")}
 					onStop={() => stop("mixtape")}
