@@ -6,6 +6,12 @@ export type Preferences = {
 	volume: number
 	/** The alias of the last selected Infinite Mixtape. */
 	mixtape?: string
+	/** Show the one-click NTS 1 and NTS 2 buttons in the menu bar. */
+	menuBarButtons?: boolean
+	/** Show a notification when the playing live channel starts a new song. */
+	notifySongs?: boolean
+	/** Show the playing live channel's current song next to the menu bar logo. */
+	menuBarSong?: boolean
 }
 
 const defaults = {

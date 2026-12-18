@@ -1,4 +1,5 @@
 import classnames from "classnames"
+import type { ReactNode } from "react"
 
 import type { LiveTrack } from "~/app/live-tracks"
 import type { ChannelInfo } from "./lib/live"
@@ -19,6 +20,7 @@ type Props = {
 	tracks: LiveTrack[]
 	open: boolean
 	onOpenChange: (open: boolean) => void
+	corner?: ReactNode
 }
 
 export function Channel(props: Props) {
@@ -98,6 +100,7 @@ export function Channel(props: Props) {
 			}
 			open={open}
 			onOpenChange={onOpenChange}
+			corner={props.corner}
 		/>
 	)
 }

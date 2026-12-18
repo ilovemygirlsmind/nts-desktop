@@ -14,6 +14,8 @@ type Props = {
 	tab: string
 	open: boolean
 	onOpenChange: (open: boolean) => void
+	/** Buttons in the card's top right corner, which scroll away with it. */
+	corner?: ReactNode
 }
 
 /**
@@ -22,7 +24,7 @@ type Props = {
  * outside too (tab, button, keyboard).
  */
 export function Sheet(props: Props) {
-	const { front, title, panel, tab, open, onOpenChange } = props
+	const { front, title, panel, tab, open, onOpenChange, corner } = props
 	const ref = useRef<HTMLDivElement>(null)
 	const hasPanel = panel !== null
 
@@ -68,6 +70,7 @@ export function Sheet(props: Props) {
 		<div ref={ref} className={classnames(css.sheet, hasPanel && css.scrollable)}>
 			<div className={css.front}>
 				{front}
+				{corner}
 				{hasPanel && (
 					<button
 						type="button"

@@ -26,6 +26,7 @@ export function Chat(props: Props) {
 	return (
 		<button
 			type="button"
+			title="Chat (C)"
 			onClick={handleClick}
 			className={classnames(
 				css.chat,

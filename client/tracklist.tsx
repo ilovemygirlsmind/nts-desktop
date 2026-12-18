@@ -7,7 +7,7 @@ type Props = {
 	onClick: () => void
 }
 
-/** The tracklist button in the top right corner. */
+/** The tracklist button in the top right corner box. */
 export function Tracklist(props: Props) {
 	const { disabled, onClick } = props
 

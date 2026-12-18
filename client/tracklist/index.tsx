@@ -181,10 +181,10 @@ function ServiceButtons(props: ServiceButtonsProps) {
 				onClick={(evt) => search(evt, "spotify")}
 			>
 				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<circle cx="12" cy="12" r="11" />
+					<circle className={css.shape} cx="12" cy="12" r="10.5" />
 					<path
-						className={css.cut}
-						d="M6.5 9.2c3.8-1.2 8-.9 11.2 1M7.2 12.4c3.1-.9 6.4-.6 9.1.9M7.9 15.4c2.4-.6 4.8-.4 6.9.7"
+						className={css.mark}
+						d="M6.8 9.4c3.6-1.1 7.6-.8 10.6.9M7.4 12.5c2.9-.8 6-.5 8.6.8M8 15.4c2.3-.5 4.5-.3 6.5.6"
 					/>
 				</svg>
 			</button>
@@ -194,8 +194,15 @@ function ServiceButtons(props: ServiceButtonsProps) {
 				onClick={(evt) => search(evt, "youtube")}
 			>
 				<svg viewBox="0 0 24 24" aria-hidden="true">
-					<rect x="1" y="4.5" width="22" height="15" rx="4.5" />
-					<path className={css.cutFill} d="M10 8.7v6.6l5.6-3.3z" />
+					<rect
+						className={css.shape}
+						x="1.5"
+						y="5"
+						width="21"
+						height="14"
+						rx="4.2"
+					/>
+					<path className={css.markFill} d="M10 9v6l5.2-3z" />
 				</svg>
 			</button>
 		</div>

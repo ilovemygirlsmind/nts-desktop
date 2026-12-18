@@ -62,18 +62,10 @@
 	opacity: 1;
 }
 
-.now .services svg {
-	fill: black;
-}
-
-.now .services .cut,
-.now .services .cutFill {
-	stroke: white;
-	fill: white;
-}
-
-.now .services .cut {
-	fill: none;
+/* On the white now-playing block, the icons are black on white. */
+.now .services {
+	--ink: black;
+	--ground: white;
 }
 
 .heading {
@@ -156,6 +148,8 @@
 
 /* Spotify and YouTube buttons. In the list they appear when hovering a row. */
 .services {
+	--ink: white;
+	--ground: black;
 	display: flex;
 	flex-shrink: 0;
 	gap: 0.15rem;
@@ -169,31 +163,53 @@
 	background: none;
 	cursor: pointer;
 	outline: none;
-	opacity: 0.7;
-	transition: opacity 150ms, transform 150ms;
 }
 
-.services button:hover {
-	opacity: 1;
-	transform: scale(1.1);
-}
-
+/*
+ * Outline icons that fill in on hover: the circle or rectangle fills solid and
+ * the mark inside turns into a cutout.
+ */
 .services svg {
 	display: block;
 	width: 100%;
 	height: 100%;
-	fill: white;
+	overflow: visible;
 }
 
-.services .cut {
+.services .shape {
+	fill: transparent;
+	stroke: var(--ink);
+	stroke-width: 1.5;
+	transition: fill 150ms;
+}
+
+.services .mark {
 	fill: none;
-	stroke: black;
-	stroke-width: 1.8;
+	stroke: var(--ink);
+	stroke-width: 1.6;
 	stroke-linecap: round;
+	transition: stroke 150ms;
 }
 
-.services .cutFill {
-	fill: black;
+.services .markFill {
+	fill: var(--ink);
+	stroke: var(--ink);
+	stroke-width: 1;
+	stroke-linejoin: round;
+	transition: fill 150ms, stroke 150ms;
+}
+
+.services button:hover .shape {
+	fill: var(--ink);
+}
+
+.services button:hover .mark {
+	stroke: var(--ground);
+}
+
+.services button:hover .markFill {
+	fill: var(--ground);
+	stroke: var(--ground);
 }
 
 .rowServices {

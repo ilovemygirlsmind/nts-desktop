@@ -11,6 +11,7 @@ import { useMixtapes } from "./lib/mixtapes"
 import { usePreferences } from "./lib/preferences"
 import { useEvent } from "./lib/use-event"
 import { useKeydown } from "./lib/use-keydown"
+import { useMediaKeys } from "./lib/use-media-keys"
 import { useOffline } from "./lib/use-offline"
 import { useSwipe } from "./lib/use-swipe"
 
@@ -241,8 +242,34 @@ export function NTS() {
 	useKeydown("2", () => setPlaying(playing === 2 ? null : 2), [playing])
 	useKeydown("+", increaseVolume)
 	useKeydown("-", decreaseVolume)
-	useKeydown("ArrowUp", increaseVolume)
-	useKeydown("ArrowDown", decreaseVolume)
+
+	// Up and down turn the dial on the mixtapes card (down is next, like
+	// scrolling), and change the volume everywhere else.
+	const onMixtapes = indexToChannel[index] === "mixtape"
+	const turnDial = useCallback(
+		function (by: number) {
+			const list = mixtapes.data
+			if (!list?.length) {
+				return
+			}
+			const at = Math.max(
+				0,
+				list.findIndex((m) => m.alias === mixtape?.alias),
+			)
+			selectMixtape(list[(at + by + list.length) % list.length].alias)
+		},
+		[mixtapes.data, mixtape, selectMixtape],
+	)
+	useKeydown("ArrowUp", () => (onMixtapes ? turnDial(-1) : increaseVolume()), [
+		onMixtapes,
+		turnDial,
+		increaseVolume,
+	])
+	useKeydown("ArrowDown", () => (onMixtapes ? turnDial(1) : decreaseVolume()), [
+		onMixtapes,
+		turnDial,
+		decreaseVolume,
+	])
 
 	useEvent(
 		"play-mixtape",
@@ -257,6 +284,58 @@ export function NTS() {
 		},
 		[selectMixtape, stop],
 	)
+
+	// The menu bar's 1 and 2 buttons and the menu's live channel items.
+	useEvent(
+		"play-channel",
+		function (channel: Stream) {
+			if (isOffline) {
+				return
+			}
+			setPlaying((curr) => (curr === channel ? null : channel))
+			setIndex(channelToIndex[channel])
+		},
+		[isOffline],
+	)
+
+	// Right-clicking the menu bar's 1 or 2 opens the window on that card.
+	useEvent(
+		"show-channel",
+		function (channel: Stream) {
+			setIndex(channelToIndex[channel])
+		},
+		[],
+	)
+
+	// Tell the menu what's on, for its "NTS 1 <show>" items.
+	useEffect(
+		function () {
+			electron.send("live-names", {
+				1: live.data?.channel1.now.name ?? null,
+				2: live.data?.channel2.now.name ?? null,
+			})
+		},
+		[live.data],
+	)
+
+	// Keyboard media keys, headphone buttons and Control Center.
+	const playSource = useCallback(
+		function (source: Channel) {
+			if (isOffline) {
+				return
+			}
+			setPlaying(source)
+			setIndex(channelToIndex[source])
+		},
+		[isOffline],
+	)
+	useMediaKeys<Channel>({
+		playing,
+		sources: show ? [1, 2, "mixtape", "show"] : [1, 2, "mixtape"],
+		fallback: 1,
+		play: playSource,
+		stop: stopAll,
+	})
 
 	useEvent("open-show", async function (show: ShowInfo) {
 		setShow(show)
@@ -315,6 +394,17 @@ export function NTS() {
 		setPosition(Math.round(pos))
 	}, [])
 
+	// The chat and tracklist buttons, in a box in the photo's top right corner.
+	// They're part of the card, so they scroll away with it.
+	function corner(channel: 1 | 2 | "show") {
+		return (
+			<div className={css.corner}>
+				{channel !== "show" && <Chat channel={channel} />}
+				<Tracklist disabled={false} onClick={toggleTracklist} />
+			</div>
+		)
+	}
+
 	return (
 		<>
 			<Splash hide={!live.loading} />
@@ -325,6 +415,7 @@ export function NTS() {
 						channel={1}
 						open={panel === 1}
 						onOpenChange={(open) => handlePanel(1, open)}
+						corner={corner(1)}
 						playing={playing === 1}
 						onPlay={() => setPlaying(1)}
 						onStop={stopAll}
@@ -337,6 +428,7 @@ export function NTS() {
 						channel={2}
 						open={panel === 2}
 						onOpenChange={(open) => handlePanel(2, open)}
+						corner={corner(2)}
 						playing={playing === 2}
 						onPlay={() => setPlaying(2)}
 						onStop={stopAll}
@@ -357,6 +449,7 @@ export function NTS() {
 					<Show
 						open={panel === "show"}
 						onOpenChange={(open) => handlePanel("show", open)}
+						corner={show ? corner("show") : undefined}
 						show={show}
 						onPlay={() => setPlaying("show")}
 						onStop={stopAll}
@@ -373,11 +466,6 @@ export function NTS() {
 			<button type="button" onClick={next} className={css.next}>
 				<Arrow direction="right" />
 			</button>
-			<Tracklist
-				disabled={current === "mixtape" || (current === "show" && !show)}
-				onClick={toggleTracklist}
-			/>
-			<Chat channel={indexToChannel[index]} />
 			<Player
 				src={streams[1]}
 				playing={playing === 1}

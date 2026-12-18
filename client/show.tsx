@@ -1,4 +1,4 @@
-import { useCallback } from "react"
+import { type ReactNode, useCallback } from "react"
 
 import type { ShowInfo } from "~/app/show"
 
@@ -19,6 +19,7 @@ type Props = {
 	position: number
 	open: boolean
 	onOpenChange: (open: boolean) => void
+	corner?: ReactNode
 }
 
 export function Show(props: Props) {
@@ -90,6 +91,7 @@ export function Show(props: Props) {
 			tab={tab}
 			open={open}
 			onOpenChange={onOpenChange}
+			corner={props.corner}
 			panel={
 				<>
 					<Controls

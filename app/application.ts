@@ -1,4 +1,5 @@
 import EventEmitter from "node:events"
+import { readFileSync } from "node:fs"
 import path from "node:path"
 import bplist from "bplist-parser"
 import {
@@ -23,6 +24,10 @@ import { NTSLiveTracks } from "./live-tracks"
 import * as preferences from "./preferences"
 import { show } from "./show"
 
+import channelOnePlaying from "../logos/channel-1-playing.png"
+import channelOne from "../logos/channel-1.png"
+import channelTwoPlaying from "../logos/channel-2-playing.png"
+import channelTwo from "../logos/channel-2.png"
 import menubarOne from "../logos/menu-one.png"
 import menubarTwo from "../logos/menu-two.png"
 import menubar from "../logos/menu.png"
@@ -41,13 +46,27 @@ type MixtapeMenu = {
 	playing: boolean
 }
 
+type Live = 1 | 2
+
 export class NTSApplication {
 	mixtapes: MixtapeMenu = { list: [], selected: null, playing: false }
+	// What is playing (1, 2, "mixtape", "show" or null) and what's on live.
+	playing: number | string | null = null
+	liveNames: Record<Live, string | null> = { 1: null, 2: null }
+	// The optional one-click play buttons for the live channels.
+	channelTrays: Partial<Record<Live, Tray>> = {}
 	window: BrowserWindow
 	tray: Tray
 	evts: EventEmitter
 	production: boolean
 	liveTracks: NTSLiveTracks
+	// Now-playing extras, both off by default.
+	notifySongs = false
+	menuBarSong = false
+	// The song last shown, so a notification only fires when it changes.
+	currentSong: string | null = null
+	// The menu bar item showing the current song, when that's switched on.
+	songTray: Tray | null = null
 
 	constructor(production: boolean) {
 		this.window = makeWindow()
@@ -55,6 +74,7 @@ export class NTSApplication {
 		this.evts = new EventEmitter()
 		this.production = production
 		this.liveTracks = new NTSLiveTracks(this.window.webContents)
+		this.liveTracks.onUpdate = () => this.updateSong()
 	}
 
 	async init() {
@@ -83,6 +103,12 @@ export class NTSApplication {
 		ipcMain.on("search-track", (_evt: IpcMainEvent, search: TrackSearch) =>
 			this.searchTrack(search),
 		)
+		ipcMain.on(
+			"live-names",
+			(_evt: IpcMainEvent, names: Record<Live, string | null>) => {
+				this.liveNames = names
+			},
+		)
 		ipcMain.on("mixtapes", (_evt: IpcMainEvent, mixtapes: MixtapeMenu) => {
 			this.mixtapes = mixtapes
 		})
@@ -101,6 +127,13 @@ export class NTSApplication {
 		app.on("activate", () => this.open())
 
 		globalShortcut.register("Control+N", () => this.toggle())
+
+		const prefs = await preferences.read()
+		if (prefs.menuBarButtons !== false) {
+			this.showChannelButtons()
+		}
+		this.notifySongs = prefs.notifySongs === true
+		this.menuBarSong = prefs.menuBarSong === true
 
 		setTimeout(() => app.dock.hide(), 1500)
 		await this.liveTracks.init()
@@ -128,7 +161,10 @@ export class NTSApplication {
 	close() {
 		this.window.webContents.send("close")
 		setTimeout(() => this.window.hide(), 10)
-		this.liveTracks.unsubscribe?.()
+		// Keep listening for songs while the now-playing extras need them.
+		if (!this.wantsSongs()) {
+			this.liveTracks.unsubscribe?.()
+		}
 	}
 
 	handleBlur() {
@@ -138,27 +174,153 @@ export class NTSApplication {
 	}
 
 	handlePlaying(_evt: IpcMainEvent, channel: 1 | 2 | string | null) {
-		if (channel === 1 || channel === 2) {
-			this.setIcon(channel)
+		this.playing = channel
+		this.updateChannelButtons()
+		this.updateIcon()
+		this.syncSongs()
+	}
+
+	/** Whether the now-playing extras need live songs right now. */
+	wantsSongs() {
+		return (
+			(this.notifySongs || this.menuBarSong) &&
+			(this.playing === 1 || this.playing === 2)
+		)
+	}
+
+	/** Starts or stops listening for songs, then refreshes what's shown. */
+	syncSongs() {
+		if (this.wantsSongs()) {
+			this.liveTracks.subscribe()
+		} else if (!this.isOpen()) {
+			this.liveTracks.unsubscribe?.()
+		}
+		this.updateSong()
+	}
+
+	/** The playing live channel's current song, as "Artist – Title". */
+	playingSong(): string | null {
+		const track = this.playingTrack()
+		if (!track) {
+			return null
+		}
+		return track.artist ? `${track.artist} – ${track.title}` : track.title
+	}
+
+	/** The playing live channel's current song. */
+	playingTrack(): { artist: string; title: string } | null {
+		const channel = this.playing
+		if (channel !== 1 && channel !== 2) {
+			return null
+		}
+		const tracks = this.liveTracks.previous[channel === 1 ? "stream1" : "stream2"]
+		const latest = tracks
+			.filter((track) => track.stream === channel && track.title)
+			.sort((a, b) => b.startTime.getTime() - a.startTime.getTime())[0]
+		if (!latest) {
+			return null
+		}
+		return { artist: latest.artists.join(", "), title: latest.title }
+	}
+
+	/** Shows the current song in the menu bar, and notifies when it changes. */
+	updateSong() {
+		const song = this.playingSong()
+		const changed = song !== this.currentSong
+		this.currentSong = song
+
+		this.updateSongTray(song)
+
+		if (changed && song && this.notifySongs) {
+			new Notification({
+				title: `NTS ${this.playing}`,
+				body: song,
+				silent: true,
+			}).show()
+		}
+	}
+
+	/**
+	 * The song gets its own menu bar item, so it can be moved (⌘-drag) apart
+	 * from the logo and the 1 and 2 buttons. It's there while the setting is on
+	 * and a live channel plays; until the first song is known it shows the
+	 * channel.
+	 */
+	updateSongTray(song: string | null) {
+		const show = this.menuBarSong && (this.playing === 1 || this.playing === 2)
+		if (!show) {
+			this.songTray?.destroy()
+			this.songTray = null
 			return
 		}
-		this.clearIcon()
+		if (!this.songTray) {
+			const tray = new Tray(nativeImage.createEmpty())
+			tray.setIgnoreDoubleClickEvents(true)
+			tray.setToolTip("Now playing on NTS")
+			tray.on("click", () => (this.isOpen() ? this.close() : this.open(tray)))
+			tray.on("right-click", () => this.openMenu(tray))
+			this.songTray = tray
+		}
+		const track = this.playingTrack()
+		const lines: [string, string] = track
+			? [track.artist || `NTS ${this.playing}`, track.title]
+			: [`NTS ${this.playing}`, "Now playing"]
+		void this.drawSong(lines)
 	}
 
-	setIcon(channel: 1 | 2) {
-		const icon = makeIcon(channel === 1 ? menubarOne : menubarTwo)
-		this.tray.setImage(icon)
+	// Each drawing gets a number, so a slow one can't replace a newer song.
+	songDrawing = 0
+
+	/**
+	 * Draws the song as two lines of small text (artist over title) for the
+	 * menu bar. A menu bar item's own text is a single line, so this uses an
+	 * image, drawn on a canvas in the (hidden) window.
+	 */
+	async drawSong(lines: [string, string]) {
+		const drawing = ++this.songDrawing
+		const url: string = await this.window.webContents.executeJavaScript(
+			`(${drawSongLines.toString()})(${JSON.stringify(lines)})`,
+		)
+		if (drawing !== this.songDrawing || !this.songTray) {
+			return
+		}
+		const image = nativeImage.createEmpty()
+		image.addRepresentation({ scaleFactor: 2, dataURL: url })
+		image.setTemplateImage(true)
+		this.songTray.setImage(image)
 	}
 
-	clearIcon() {
-		const icon = makeIcon(menubar)
-		this.tray.setImage(icon)
+	async setNotifySongs(on: boolean) {
+		this.notifySongs = on
+		this.syncSongs()
+		await this.storePreferences({ notifySongs: on })
+		await this.syncPreferences()
 	}
 
-	open() {
+	async setMenuBarSong(on: boolean) {
+		this.menuBarSong = on
+		this.syncSongs()
+		await this.storePreferences({ menuBarSong: on })
+		await this.syncPreferences()
+	}
+
+	updateIcon() {
+		// With the 1 and 2 buttons in the menu bar, the logo stays plain. Without
+		// them, it gets the channel badge so you can still see what's playing.
+		const showBadge =
+			!this.channelTrays[1] && (this.playing === 1 || this.playing === 2)
+		this.tray.setImage(
+			showBadge
+				? makeBadgeIcon(this.playing === 1 ? menubarOne : menubarTwo)
+				: makeIcon(),
+		)
+	}
+
+	/** Opens the window under a menu bar item (the NTS logo by default). */
+	open(tray: Tray = this.tray) {
 		this.window.webContents.send("open")
 
-		const trayPos = this.tray.getBounds()
+		const trayPos = tray.getBounds()
 		const windowPos = this.window.getBounds()
 
 		const yScale = process.platform === "darwin" ? 1 : 10
@@ -194,10 +356,69 @@ export class NTSApplication {
 		this.liveTracks.subscribe()
 	}
 
-	async openMenu() {
+	async openMenu(tray: Tray = this.tray) {
 		this.close()
 		const menu = await makeMenu(this)
-		this.tray.popUpContextMenu(menu)
+		tray.popUpContextMenu(menu)
+	}
+
+	/** Starts a live channel, or stops it when it is already playing. */
+	playChannel(channel: Live) {
+		this.window.webContents.send("play-channel", channel)
+	}
+
+	/** Opens the window, under that channel's menu bar button, on its card. */
+	showChannel(channel: Live) {
+		this.window.webContents.send("show-channel", channel)
+		const tray = this.channelTrays[channel]
+		if (!this.isOpen()) {
+			this.open(tray)
+		}
+	}
+
+	showChannelButtons() {
+		// macOS adds each new menu bar item to the left of the others, so make 2
+		// first: the menu bar then reads "1 2 NTS".
+		for (const channel of [2, 1] as const) {
+			if (this.channelTrays[channel]) {
+				continue
+			}
+			const tray = new Tray(channelIcon(channel, false))
+			tray.setIgnoreDoubleClickEvents(true)
+			tray.setToolTip(`Click to play or stop NTS ${channel}, right-click to open it`)
+			tray.on("click", () => this.playChannel(channel))
+			tray.on("right-click", () => this.showChannel(channel))
+			this.channelTrays[channel] = tray
+		}
+		this.updateChannelButtons()
+	}
+
+	hideChannelButtons() {
+		for (const channel of [1, 2] as const) {
+			this.channelTrays[channel]?.destroy()
+			delete this.channelTrays[channel]
+		}
+	}
+
+	updateChannelButtons() {
+		for (const channel of [1, 2] as const) {
+			this.channelTrays[channel]?.setImage(
+				channelIcon(channel, this.playing === channel),
+			)
+		}
+	}
+
+	async setChannelButtons(show: boolean) {
+		if (show) {
+			this.showChannelButtons()
+		} else {
+			this.hideChannelButtons()
+		}
+		this.updateIcon()
+		await this.storePreferences({ menuBarButtons: show })
+		// The window keeps its own copy of the preferences: keep it current so it
+		// doesn't write the old value back.
+		await this.syncPreferences()
 	}
 
 	playMixtape(alias: string | null) {
@@ -339,12 +560,26 @@ function makeWindow(): BrowserWindow {
 	return window
 }
 
-function makeIcon(filename: string): NativeImage {
-	const filepath = path.resolve(__dirname, filename)
-	const original = nativeImage.createFromPath(filepath)
+/** The plain NTS logo, trimmed to the letters so they sit centred. */
+function makeIcon(): NativeImage {
+	return trimmedIcon(menubar, { x: 34, y: 47, width: 236, height: 204 }, 17)
+}
+
+/** The NTS logo with a channel badge in its bottom right corner. */
+function makeBadgeIcon(filename: string): NativeImage {
+	return trimmedIcon(filename, { x: 36, y: 49, width: 298, height: 248 }, 20)
+}
+
+function trimmedIcon(
+	filename: string,
+	crop: { x: number; y: number; width: number; height: number },
+	height: number,
+): NativeImage {
+	const original = nativeImage
+		.createFromPath(path.resolve(__dirname, filename))
+		.crop(crop)
 	const size = original.getSize()
 	const ratio = size.width / size.height
-	const height = 18
 	const icon = original.resize({
 		height,
 		width: Math.round(height * ratio * 10) / 10,
@@ -353,9 +588,78 @@ function makeIcon(filename: string): NativeImage {
 	return icon
 }
 
+/**
+ * The menu bar's channel buttons (drawn by logos/channel-icons.cjs at 2x). The
+ * stopped icon is a template image that follows the menu bar's light or dark
+ * look; the playing one is red.
+ */
+function channelIcon(channel: 1 | 2, playing: boolean): NativeImage {
+	const files = {
+		1: [channelOne, channelOnePlaying],
+		2: [channelTwo, channelTwoPlaying],
+	}
+	const file = files[channel][playing ? 1 : 0]
+	const icon = nativeImage.createEmpty()
+	icon.addRepresentation({
+		scaleFactor: 2,
+		buffer: readFileSync(path.resolve(__dirname, file)),
+	})
+	icon.setTemplateImage(!playing)
+	return icon
+}
+
+/**
+ * Runs in the window: draws two lines of small text, stacked, at 2x for retina,
+ * and returns it as a PNG data URL. Black on transparent, so it can be a
+ * template image that follows the menu bar's light or dark look.
+ */
+function drawSongLines(lines: [string, string]): string {
+	const scale = 2
+	const height = 22
+	const maxWidth = 150
+	// The system font (SF); canvas doesn't know the name -apple-system.
+	const family = 'system-ui, "Helvetica Neue", sans-serif'
+	const fonts = [`600 9px ${family}`, `9px ${family}`]
+	const canvas = document.createElement("canvas")
+	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D
+
+	// Fit each line to the maximum width, ending with an ellipsis if cut.
+	const fitted = lines.map(function (line, idx) {
+		ctx.font = fonts[idx]
+		let text = line
+		while (text.length > 1 && ctx.measureText(text).width > maxWidth) {
+			text = text.slice(0, -1)
+		}
+		return text === line ? line : `${text.trimEnd()}…`
+	})
+	const width = Math.ceil(
+		Math.max(
+			...fitted.map(function (line, idx) {
+				ctx.font = fonts[idx]
+				return ctx.measureText(line).width
+			}),
+		),
+	)
+
+	canvas.width = Math.max(1, width) * scale
+	canvas.height = height * scale
+	ctx.scale(scale, scale)
+	ctx.fillStyle = "black"
+	ctx.textBaseline = "alphabetic"
+	ctx.font = fonts[0]
+	ctx.fillText(fitted[0], 0, 9.5)
+	ctx.font = fonts[1]
+	ctx.fillText(fitted[1], 0, 19.5)
+	return canvas.toDataURL("image/png")
+}
+
+/** Shortens text to at most `max` characters, ending with an ellipsis. */
+function truncate(text: string, max: number): string {
+	return text.length <= max ? text : `${text.slice(0, max - 1).trimEnd()}…`
+}
+
 function makeTray(): Tray {
-	const icon = makeIcon(menubar)
-	const tray = new Tray(icon)
+	const tray = new Tray(makeIcon())
 	tray.setIgnoreDoubleClickEvents(true)
 	return tray
 }
@@ -364,27 +668,20 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 	const h = await history.read()
 	const hasCredentials = await credentials.has()
 
+	const live = ([1, 2] as const).map(function (channel) {
+		const playing = application.playing === channel
+		const name = application.liveNames[channel]
+		return {
+			// Same text either way; only the symbol says whether it's playing.
+			label: `${playing ? "■" : "▶"}  NTS ${channel}${name ? `   ${name}` : ""}`,
+			click: () => application.playChannel(channel),
+		}
+	})
+
+	// Grouped from most used to least: listening, archive shows, nts.live
+	// pages, settings, then the app itself.
 	return Menu.buildFromTemplate([
-		{
-			label: "About NTS Desktop",
-			click: () => application.openAbout(),
-		},
-		{
-			label: "Show NTS Desktop",
-			accelerator: "Control+N",
-			acceleratorWorksWhenHidden: true,
-			click: () => application.open(),
-		},
-		{ type: "separator" },
-		{
-			label: "Open Schedule...",
-			click: () => application.openSchedule(),
-		},
-		{
-			label: "Open Favourites...",
-			click: () => application.openMyNTS(),
-		},
-		{ type: "separator" },
+		...live,
 		{
 			label: "Infinite Mixtapes",
 			enabled: application.mixtapes.list.length > 0,
@@ -411,7 +708,7 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 			click: () => application.browse(),
 		},
 		{
-			label: "Recently Listened Archive Shows",
+			label: "Recent Archive Shows",
 			submenu: [
 				...h.map((entry) => ({
 					label: entry.name,
@@ -428,6 +725,33 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 			],
 		},
 		{ type: "separator" },
+		{
+			label: "Open Schedule...",
+			click: () => application.openSchedule(),
+		},
+		{
+			label: "Open Favourites...",
+			click: () => application.openMyNTS(),
+		},
+		{ type: "separator" },
+		{
+			label: "Show Song in Menu Bar",
+			type: "checkbox",
+			checked: application.menuBarSong,
+			click: (item) => void application.setMenuBarSong(item.checked),
+		},
+		{
+			label: "Notify on New Song",
+			type: "checkbox",
+			checked: application.notifySongs,
+			click: (item) => void application.setNotifySongs(item.checked),
+		},
+		{
+			label: "Show 1 and 2 in Menu Bar",
+			type: "checkbox",
+			checked: Boolean(application.channelTrays[1]),
+			click: (item) => void application.setChannelButtons(item.checked),
+		},
 		!hasCredentials
 			? {
 					label: "Log in to get live tracks...",
@@ -439,9 +763,13 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 				},
 		{ type: "separator" },
 		{
-			label: "Reload NTS Desktop",
+			label: "About",
+			click: () => application.openAbout(),
+		},
+		{
+			label: "Reload",
 			click: () => application.reload(),
 		},
-		{ label: "Quit NTS Desktop", role: "quit" },
+		{ label: "Quit", role: "quit" },
 	])
 }

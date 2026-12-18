@@ -87,6 +87,9 @@ export class NTSLiveTracks {
 
 	creds: any | null
 
+	/** Called with every update, as well as sending it to the window. */
+	onUpdate: ((stream: 1 | 2, tracks: LiveTrack[]) => void) | null = null
+
 	constructor(webContents: WebContents) {
 		this.webContents = webContents
 		this.unsubscribe = null
@@ -114,6 +117,10 @@ export class NTSLiveTracks {
 	}
 
 	async subscribe() {
+		// Already listening: don't open a second subscription.
+		if (this.unsubscribe) {
+			return
+		}
 		const strm1 = await liveTracks(1, (err, res) => {
 			if (err) {
 				console.warn(err)
@@ -125,6 +132,7 @@ export class NTSLiveTracks {
 
 			this.webContents.send("live-tracks-1", res)
 			this.previous.stream1 = res
+			this.onUpdate?.(1, res)
 		})
 
 		const strm2 = await liveTracks(2, (err, res) => {
@@ -138,6 +146,7 @@ export class NTSLiveTracks {
 
 			this.previous.stream2 = res
 			this.webContents.send("live-tracks-2", res)
+			this.onUpdate?.(2, res)
 		})
 
 		this.unsubscribe = () => {
