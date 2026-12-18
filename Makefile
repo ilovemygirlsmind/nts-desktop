@@ -69,9 +69,11 @@ lint:
 	@$(log) "Linting..."
 	@$(bin)/biome lint . $(SILENT)
 
-# The upstream .env is git-crypt encrypted. Without the key (or a FIREBASE_CONFIG
-# env var), build with `null`: the live tracklist is disabled, everything else works.
-FIREBASE_CONFIG ?= $(or $(shell $(bin)/dotenv -p FIREBASE_CONFIG 2>/dev/null | grep '^{'),null)
+# The upstream .env is git-crypt encrypted. The config is read, in order, from a
+# FIREBASE_CONFIG env var, a local firebase.config.json (gitignored), or the
+# decrypted .env. Without any of them the build uses `null` and the live
+# tracklist is disabled; everything else works.
+FIREBASE_CONFIG ?= $(or $(shell cat firebase.config.json 2>/dev/null | tr -d '\n'),$(shell $(bin)/dotenv -p FIREBASE_CONFIG 2>/dev/null | grep '^{'),null)
 
 index: # Build the "server"-side js
 index: app/main.ts
