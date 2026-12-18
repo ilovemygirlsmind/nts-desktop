@@ -41,14 +41,19 @@ export type LiveTrack = {
 
 type Handler = (err: Error | null, res: LiveTrack[] | null) => void
 
-async function liveTracks(stream: 1 | 2, fn: Handler): Promise<() => void> {
+async function liveTracks(stream: 1 | 2 | string, fn: Handler): Promise<() => void> {
 	if (!store) {
 		return () => {}
 	}
 
 	const qry = query(
 		collection(store, "live_tracks"),
-		where("stream_pathname", "==", streamToPathname(stream)),
+		// A live channel, or a mixtape's own stream path, like "/mixtape34".
+		where(
+			"stream_pathname",
+			"==",
+			typeof stream === "string" ? stream : streamToPathname(stream),
+		),
 		orderBy("start_time", "desc"),
 		limit(LIMIT),
 	)
@@ -88,7 +93,45 @@ export class NTSLiveTracks {
 	creds: any | null
 
 	/** Called with every update, as well as sending it to the window. */
-	onUpdate: ((stream: 1 | 2, tracks: LiveTrack[]) => void) | null = null
+	onUpdate: ((stream: 1 | 2 | "mixtape", tracks: LiveTrack[]) => void) | null = null
+
+	/** The mixtape followed for the menu bar song: its stream path and tracks. */
+	mixtape: { pathname: string; tracks: LiveTrack[] } | null = null
+	stopMixtape: (() => void) | null = null
+
+	/**
+	 * Follows the songs NTS identifies on one mixtape's stream, or stops with
+	 * null. NTS identifies mixtape tracks just as it does on 1 and 2.
+	 */
+	async followMixtape(pathname: string | null) {
+		if (this.mixtape?.pathname === pathname) {
+			return
+		}
+		this.stopMixtape?.()
+		this.stopMixtape = null
+		this.mixtape = pathname ? { pathname, tracks: [] } : null
+		this.onUpdate?.("mixtape", [])
+		if (!pathname) {
+			return
+		}
+		const stop = await liveTracks(pathname, (err, res) => {
+			if (err) {
+				console.warn(err)
+				return
+			}
+			// Ignore a late answer for a mixtape no longer followed.
+			if (!res || this.mixtape?.pathname !== pathname) {
+				return
+			}
+			this.mixtape.tracks = res
+			this.onUpdate?.("mixtape", res)
+		})
+		if (this.mixtape?.pathname === pathname) {
+			this.stopMixtape = stop
+		} else {
+			stop()
+		}
+	}
 
 	constructor(webContents: WebContents) {
 		this.webContents = webContents

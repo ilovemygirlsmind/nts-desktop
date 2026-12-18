@@ -215,6 +215,10 @@ export function NTS() {
 				list: (mixtapes.data ?? []).map((m) => ({ alias: m.alias, title: m.title })),
 				selected: mixtape?.alias ?? null,
 				playing: playing === "mixtape",
+				// For the menu bar song: its name, icon and track feed.
+				current: mixtape
+					? { title: mixtape.title, icon: mixtape.icon, stream: mixtape.stream }
+					: null,
 			})
 		},
 		[mixtapes.data, mixtape, playing],
@@ -332,7 +336,16 @@ export function NTS() {
 	// channel's tracklist, or close if it is already showing.
 	useEvent(
 		"song-click",
-		function (channel: 1 | 2) {
+		function (channel: 1 | 2 | "mixtape") {
+			// A mixtape has no tracklist: show its card, or close if it's there.
+			if (channel === "mixtape") {
+				if (index === channelToIndex.mixtape) {
+					electron.send("close")
+				} else {
+					setIndex(channelToIndex.mixtape)
+				}
+				return
+			}
 			const idx = channelToIndex[channel]
 			if (index === idx && panel === channel) {
 				electron.send("close")
@@ -370,7 +383,7 @@ export function NTS() {
 	// Right-clicking the menu bar's 1 or 2 opens the window on that card.
 	useEvent(
 		"show-channel",
-		function (channel: Stream) {
+		function (channel: Stream | "mixtape") {
 			setIndex(channelToIndex[channel])
 		},
 		[],

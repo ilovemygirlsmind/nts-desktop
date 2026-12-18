@@ -11,6 +11,7 @@ import {
 	Notification,
 	Tray,
 	app,
+	clipboard,
 	dialog,
 	globalShortcut,
 	ipcMain,
@@ -21,7 +22,7 @@ import serve from "electron-serve"
 
 import * as credentials from "./credentials"
 import * as history from "./history"
-import { NTSLiveTracks } from "./live-tracks"
+import { type LiveTrack, NTSLiveTracks } from "./live-tracks"
 import { isOpenAtLogin, setOpenAtLogin } from "./login-item"
 import * as preferences from "./preferences"
 import { show } from "./show"
@@ -37,7 +38,7 @@ import menubar from "../logos/menu.png"
 const loadURL = serve({ directory: "client" })
 
 export type TrackSearch = {
-	service: "spotify" | "youtube" | "bandcamp"
+	service: "spotify" | "youtube" | "bandcamp" | "discogs" | "lyrics"
 	artist: string
 	title: string
 }
@@ -46,6 +47,8 @@ type MixtapeMenu = {
 	list: { alias: string; title: string }[]
 	selected: string | null
 	playing: boolean
+	/** The selected mixtape: its name, white icon and stream URL. */
+	current?: { title: string; icon: string; stream: string } | null
 }
 
 type Live = 1 | 2
@@ -134,6 +137,8 @@ export class NTSApplication {
 		)
 		ipcMain.on("mixtapes", (_evt: IpcMainEvent, mixtapes: MixtapeMenu) => {
 			this.mixtapes = mixtapes
+			// A different mixtape means a different track feed and icon.
+			this.syncSongs()
 		})
 		ipcMain.on("chat", (_evt: IpcMainEvent, channel: number) =>
 			this.openChat(channel),
@@ -279,6 +284,11 @@ export class NTSApplication {
 		)
 	}
 
+	/** The mixtape playing now, if one is. */
+	playingMixtape() {
+		return this.playing === "mixtape" ? (this.mixtapes.current ?? null) : null
+	}
+
 	/** Starts or stops listening for songs, then refreshes what's shown. */
 	syncSongs() {
 		if (this.wantsSongs()) {
@@ -286,6 +296,12 @@ export class NTSApplication {
 		} else if (!this.isOpen()) {
 			this.liveTracks.unsubscribe?.()
 		}
+		// A mixtape's songs come from its own feed, followed only while it plays.
+		const mixtape = this.playingMixtape()
+		const follow = mixtape && (this.notifySongs || this.menuBarSong)
+		void this.liveTracks.followMixtape(
+			follow ? mixtapePathname(mixtape.stream) : null,
+		)
 		this.updateSong()
 	}
 
@@ -299,19 +315,49 @@ export class NTSApplication {
 	}
 
 	/** The playing live channel's current song. */
-	playingTrack(): { artist: string; title: string } | null {
+	/**
+	 * The latest song NTS recognised on the playing channel. It's stale when
+	 * the newest entry is a blank one (NTS heard something it couldn't
+	 * identify): nts.live drops its red dot then, and the song here fades.
+	 */
+	playingTrack(): { artist: string; title: string; stale: boolean } | null {
 		const channel = this.playing
+		// The same test nts.live uses for its red dot.
+		const recognised = (track: LiveTrack) =>
+			Boolean(track.title && track.artists?.length)
+		const newestFirst = (tracks: LiveTrack[]) =>
+			[...tracks].sort((a, b) => b.startTime.getTime() - a.startTime.getTime())
+
+		// Mixtapes aren't live, so nothing here is "stale": either NTS has
+		// identified what's playing now (the newest entry), or the menu bar
+		// shows the mixtape's name instead.
+		const mixtape = this.playingMixtape()
+		if (mixtape) {
+			const followed = this.liveTracks.mixtape
+			if (followed?.pathname !== mixtapePathname(mixtape.stream)) {
+				return null
+			}
+			const newest = newestFirst(followed.tracks)[0]
+			if (!newest || !recognised(newest)) {
+				return null
+			}
+			return { artist: newest.artists.join(", "), title: newest.title, stale: false }
+		}
+
 		if (channel !== 1 && channel !== 2) {
 			return null
 		}
 		const tracks = this.liveTracks.previous[channel === 1 ? "stream1" : "stream2"]
-		const latest = tracks
-			.filter((track) => track.stream === channel && track.title)
-			.sort((a, b) => b.startTime.getTime() - a.startTime.getTime())[0]
+		const sorted = newestFirst(tracks.filter((track) => track.stream === channel))
+		const latest = sorted.find((track) => track.title)
 		if (!latest) {
 			return null
 		}
-		return { artist: latest.artists.join(", "), title: latest.title }
+		return {
+			artist: latest.artists.join(", "),
+			title: latest.title,
+			stale: !recognised(sorted[0]),
+		}
 	}
 
 	/** Shows the current song in the menu bar, and notifies when it changes. */
@@ -324,7 +370,7 @@ export class NTSApplication {
 
 		if (changed && song && this.notifySongs) {
 			new Notification({
-				title: `NTS ${this.playing}`,
+				title: this.playingName(),
 				body: song,
 				silent: true,
 			}).show()
@@ -337,8 +383,16 @@ export class NTSApplication {
 	 * and a live channel plays; until the first song is known it shows the
 	 * channel.
 	 */
+	/** What's playing, by name: "NTS 1", "NTS 2" or the mixtape's title. */
+	playingName(): string {
+		return this.playingMixtape()?.title ?? `NTS ${this.playing}`
+	}
+
 	updateSongTray(song: string | null) {
-		const show = this.menuBarSong && (this.playing === 1 || this.playing === 2)
+		const mixtape = this.playingMixtape()
+		const show =
+			this.menuBarSong &&
+			(this.playing === 1 || this.playing === 2 || mixtape !== null)
 		if (!show) {
 			this.songTray?.destroy()
 			this.songTray = null
@@ -347,14 +401,14 @@ export class NTSApplication {
 		if (!this.songTray) {
 			const tray = new Tray(nativeImage.createEmpty())
 			tray.setIgnoreDoubleClickEvents(true)
-			tray.setToolTip(
-				"Now playing: click for the tracklist, right-click for options",
-			)
 			this.watchTray(tray)
 			// Open, the window scrolls to the tracklist, or closes if it is
 			// already there (it knows which). Closed, it opens on the tracklist.
 			tray.on("click", () => {
-				if (this.isOpen() && (this.playing === 1 || this.playing === 2)) {
+				if (
+					this.isOpen() &&
+					(this.playing === 1 || this.playing === 2 || this.playing === "mixtape")
+				) {
 					this.window.webContents.send("song-click", this.playing)
 				} else if (this.clickCloses()) {
 					this.close()
@@ -369,10 +423,30 @@ export class NTSApplication {
 			this.songTray = tray
 		}
 		const track = this.playingTrack()
+		const stale = track?.stale ?? false
+		if (mixtape) {
+			// Option 6: the mixtape's icon, with its track when NTS has one,
+			// otherwise "Infinite Mixtapes" over the mixtape's name.
+			const lines: [string, string] = track
+				? [track.artist || mixtape.title, track.title]
+				: ["Infinite Mixtapes", mixtape.title]
+			this.songTray.setToolTip(
+				track
+					? `${mixtape.title}: click to show the mixtape, right-click for options`
+					: `${mixtape.title}, no track identified yet: click to show the mixtape`,
+			)
+			void this.drawSong(lines, false, mixtape.icon)
+			return
+		}
 		const lines: [string, string] = track
 			? [track.artist || `NTS ${this.playing}`, track.title]
 			: [`NTS ${this.playing}`, "Now playing"]
-		void this.drawSong(lines)
+		this.songTray.setToolTip(
+			stale
+				? "Last song recognised, maybe not the one playing now: click for the tracklist, right-click for options"
+				: "Now playing: click for the tracklist, right-click for options",
+		)
+		void this.drawSong(lines, stale)
 	}
 
 	// Each drawing gets a number, so a slow one can't replace a newer song.
@@ -383,10 +457,10 @@ export class NTSApplication {
 	 * menu bar. A menu bar item's own text is a single line, so this uses an
 	 * image, drawn on a canvas in the (hidden) window.
 	 */
-	async drawSong(lines: [string, string]) {
+	async drawSong(lines: [string, string], stale = false, icon?: string) {
 		const drawing = ++this.songDrawing
 		const url: string = await this.window.webContents.executeJavaScript(
-			`(${drawSongLines.toString()})(${JSON.stringify(lines)}, ${JSON.stringify(this.songAlign)}, ${!this.songShorten}, ${JSON.stringify(this.songStyle)})`,
+			`(${drawSongLines.toString()})(${JSON.stringify(lines)}, ${JSON.stringify(this.songAlign)}, ${!this.songShorten}, ${JSON.stringify(this.songStyle)}, ${stale}, ${JSON.stringify(icon ?? null)})`,
 		)
 		if (drawing !== this.songDrawing || !this.songTray) {
 			return
@@ -394,7 +468,7 @@ export class NTSApplication {
 		const image = nativeImage.createEmpty()
 		image.addRepresentation({ scaleFactor: 2, dataURL: url })
 		image.setTemplateImage(true)
-		this.songTray.setImage(image)
+		setTrayImage(this.songTray, image)
 	}
 
 	async setNotifySongs(on: boolean) {
@@ -406,10 +480,14 @@ export class NTSApplication {
 
 	/** Opens the window, under the song, on the playing channel's tracklist. */
 	showSongTracklist() {
-		if (this.playing !== 1 && this.playing !== 2) {
+		if (this.playing === "mixtape") {
+			// A mixtape has no tracklist: open on its card.
+			this.window.webContents.send("show-channel", "mixtape")
+		} else if (this.playing === 1 || this.playing === 2) {
+			this.window.webContents.send("show-tracklist", this.playing)
+		} else {
 			return
 		}
-		this.window.webContents.send("show-tracklist", this.playing)
 		if (!this.isOpen()) {
 			this.open(this.songTray ?? this.tray)
 		}
@@ -475,7 +553,8 @@ export class NTSApplication {
 		// them, it gets the channel badge so you can still see what's playing.
 		const showBadge =
 			!this.channelTrays[1] && (this.playing === 1 || this.playing === 2)
-		this.tray.setImage(
+		setTrayImage(
+			this.tray,
 			showBadge
 				? makeBadgeIcon(this.playing === 1 ? menubarBadgeOne : menubarBadgeTwo)
 				: makeIcon(),
@@ -570,6 +649,7 @@ export class NTSApplication {
 				continue
 			}
 			const tray = new Tray(channelIcon(channel, false))
+			setTrayImage(tray, channelIcon(channel, false))
 			tray.setIgnoreDoubleClickEvents(true)
 			// While a channel plays (its red dot), a click brings it up and a
 			// right-click stops it. Otherwise a click plays it and a right-click
@@ -609,7 +689,9 @@ export class NTSApplication {
 		for (const channel of [1, 2] as const) {
 			const tray = this.channelTrays[channel]
 			const playing = this.playing === channel
-			tray?.setImage(channelIcon(channel, playing))
+			if (tray) {
+				setTrayImage(tray, channelIcon(channel, playing))
+			}
 			// What a click and a right-click do depends on whether it plays.
 			tray?.setToolTip(
 				playing
@@ -701,6 +783,26 @@ export class NTSApplication {
 					? `spotify:search:${query}`
 					: `https://open.spotify.com/search/${query}`,
 			)
+			return
+		}
+
+		if (search.service === "lyrics") {
+			// Straight to the top Genius result: DuckDuckGo's "\\" goes to
+			// its first result. (Genius's own search can't be asked from the
+			// app: it turns away anything that isn't a browser.) Remaster
+			// notes only get in the way of finding the lyrics.
+			const title = search.title
+				.replace(/\s*[([][^)\]]*remaster[^)\]]*[)\]]/gi, "")
+				.trim()
+			const lyrics = encodeURIComponent(
+				`\\site:genius.com ${search.artist} ${title} lyrics`,
+			)
+			shell.openExternal(`https://duckduckgo.com/?q=${lyrics}`)
+			return
+		}
+
+		if (search.service === "discogs") {
+			shell.openExternal(`https://www.discogs.com/search/?q=${query}&type=all`)
 			return
 		}
 
@@ -842,6 +944,8 @@ async function drawSongLines(
 	align: "left" | "right",
 	fullLength: boolean,
 	style: SongStyle,
+	stale = false,
+	icon: string | null = null,
 ): Promise<string> {
 	const scale = 2
 	const height = 22
@@ -884,6 +988,22 @@ async function drawSongLines(
 	}
 	const { parts, baselines: base, gap, capBrackets } = styles[style] ?? styles.micro
 	await Promise.all(parts.map((part) => document.fonts.load(part.font)))
+
+	// A mixtape's icon goes in front of the text, 16pt square with a 5pt gap.
+	const iconSize = 16
+	const iconGap = 5
+	let iconImage: HTMLImageElement | null = null
+	if (icon) {
+		const img = new Image()
+		img.crossOrigin = "anonymous"
+		img.src = icon
+		try {
+			await img.decode()
+			iconImage = img
+		} catch {
+			// No icon then: just the text.
+		}
+	}
 
 	const canvas = document.createElement("canvas")
 	const ctx = canvas.getContext("2d") as CanvasRenderingContext2D
@@ -959,10 +1079,24 @@ async function drawSongLines(
 		oneLine ? widths[0] + gap + widths[1] : Math.max(...widths),
 	)
 
-	canvas.width = Math.max(1, width) * scale
+	// The icon sits on the side the text is aligned to (one line counts as
+	// left aligned).
+	const iconRight = align === "right" && !oneLine
+	const iconRoom = iconImage ? iconSize + iconGap : 0
+	canvas.width = Math.max(1, iconRoom + width) * scale
 	canvas.height = height * scale
 	ctx.scale(scale, scale)
+	if (iconImage) {
+		const x = iconRight ? width + iconGap : 0
+		ctx.drawImage(iconImage, x, (height - iconSize) / 2, iconSize, iconSize)
+	}
+	if (!iconRight) {
+		ctx.translate(iconRoom, 0)
+	}
 	ctx.fillStyle = "black"
+	// A template image's alpha is all the menu bar uses, so this draws the
+	// song faded in both light and dark mode.
+	ctx.globalAlpha = stale ? 0.4 : 1
 	ctx.textBaseline = "alphabetic"
 
 	ctx.textAlign = "left"
@@ -1005,8 +1139,29 @@ function truncate(text: string, max: number): string {
 
 function makeTray(): Tray {
 	const tray = new Tray(makeIcon())
+	setTrayImage(tray, makeIcon())
 	tray.setIgnoreDoubleClickEvents(true)
 	return tray
+}
+
+/**
+ * Sets a menu bar item's image so the whole item takes right-clicks.
+ *
+ * Electron catches right-clicks (and the pointer) in a layer over the item,
+ * which it sizes to the item as it is when the image is set: before macOS has
+ * resized the item for that image. Left-clicks go to the item itself, so they
+ * work everywhere, but right-clicks only reached part of it. Setting the same
+ * image again once macOS has caught up makes the layer match.
+ */
+function setTrayImage(tray: Tray, image: NativeImage) {
+	tray.setImage(image)
+	for (const delay of [0, 100]) {
+		setTimeout(() => {
+			if (!tray.isDestroyed()) {
+				tray.setImage(image)
+			}
+		}, delay)
+	}
 }
 
 /** How the menu bar song looks: in the song's own menu. */
@@ -1049,15 +1204,27 @@ function songLookItems(application: NTSApplication): MenuItemConstructorOptions[
 }
 
 /** The song's own right-click menu: the song, and how it shows. */
+/** A mixtape's stream path, as NTS keys its track feed: "/mixtape34". */
+function mixtapePathname(stream: string): string {
+	try {
+		return new URL(stream).pathname
+	} catch {
+		return stream
+	}
+}
+
+/** A song as one line of text: "Artist – Title", or just the title. */
+function songText(track: { artist: string; title: string }): string {
+	return track.artist ? `${track.artist} – ${track.title}` : track.title
+}
+
 function makeSongMenu(application: NTSApplication): Menu {
 	const track = application.playingTrack()
 	const search = (service: TrackSearch["service"]) =>
 		track && application.searchTrack({ service, ...track })
 	return Menu.buildFromTemplate([
 		{
-			label: track
-				? truncate(`${track.artist} – ${track.title}`, 60)
-				: `NTS ${application.playing}`,
+			label: track ? truncate(songText(track), 60) : application.playingName(),
 			enabled: false,
 		},
 		{
@@ -1074,6 +1241,24 @@ function makeSongMenu(application: NTSApplication): Menu {
 			label: "Find on Bandcamp",
 			enabled: Boolean(track),
 			click: () => search("bandcamp"),
+		},
+		{
+			// Menu only: the window's tracklist keeps its three buttons.
+			label: "Find on Discogs",
+			enabled: Boolean(track),
+			click: () => search("discogs"),
+		},
+		{ type: "separator" },
+		{
+			// Plain "Artist – Title", ready to paste into a chat.
+			label: "Copy Track ID",
+			enabled: Boolean(track),
+			click: () => track && clipboard.writeText(songText(track)),
+		},
+		{
+			label: "Find Lyrics",
+			enabled: Boolean(track),
+			click: () => search("lyrics"),
 		},
 		{ type: "separator" },
 		...songLookItems(application),
