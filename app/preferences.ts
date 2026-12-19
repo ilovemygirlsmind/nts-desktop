@@ -31,9 +31,9 @@ export type Preferences = {
 	tracklistCover?: boolean
 	/** Show the song's cover with it in the menu bar, or on Windows its strip. */
 	songCover?: boolean
-	/** The services with a button on each track in the tracklist. */
+	/** The services with a button on each track, in the order they were picked. */
 	trackShortcuts?: TrackService[]
-	/** All services, in the order they were dragged into. */
+	/** The order they were dragged into in 0.5.1, until the next pick. */
 	trackServiceOrder?: TrackService[]
 }
 

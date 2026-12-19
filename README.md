@@ -48,9 +48,9 @@ choose `More info > Run anyway`. Then drag `1`, `2` and the NTS logo out from be
 Turn on <code>Cover Art</code> in the NTS logo's menu to see the song's cover in the tracklist, and in the menu bar or above the taskbar.
 </td>
 <td width="50%" valign="top">
-<img src="./screens/feature-services.webp" width="100%" alt="Right-clicking a track to swap YouTube for SoundCloud, and dragging it to the front" /><br />
+<img src="./screens/feature-services.webp" width="100%" alt="Right-clicking a track and swapping YouTube for SoundCloud in a small grid of icons" /><br />
 <b>Your music services</b><br />
-Like a song? The buttons next to it look it up on Spotify, YouTube or Bandcamp. Right-click a track to swap in Apple Music, SoundCloud and others, up to three, and drag them into order.
+Like a song? The buttons next to it look it up on your favorite services. Right-click a track to pick your own three.
 </td>
 </tr></tbody>
 <tbody><tr>
@@ -60,7 +60,7 @@ Like a song? The buttons next to it look it up on Spotify, YouTube or Bandcamp. 
 Drag a show's link from <a href="https://www.nts.live">nts.live</a> onto the player. Or copy it, right-click the NTS logo and pick <code>Play Copied Show Link</code>.
 </td>
 <td width="50%" valign="top">
-<img src="./screens/feature-buttons.webp" width="100%" alt="Clicking 2 and then 1 in the row of buttons below the song on Windows" /><br />
+<img src="./screens/feature-buttons.webp" width="100%" alt="The 1 and 2 moving from the Windows taskbar to a row below the song, and back" /><br />
 <b>Buttons by the song</b> (on Windows)<br />
 <code>Channel Buttons &gt; Below the Song</code> moves <code>1</code> and <code>2</code> out of the taskbar.
 </td>

@@ -15,25 +15,29 @@ export type TrackService = (typeof trackServices)[number]["id"]
 export const MAX_SHORTCUTS = 3
 
 type Picked = {
-	/** The services with a button on each track. */
+	/** The services with a button on each track, in the order they were picked. */
 	trackShortcuts?: TrackService[]
-	/** All services, in the order they were dragged into. */
+	/** The order they were dragged into in 0.5.1, until the next pick. */
 	trackServiceOrder?: TrackService[]
 }
 
 const usual: TrackService[] = ["spotify", "youtube", "bandcamp"]
 
-/** All services in the chosen order, with any added since at the end. */
-export function orderedServices({ trackServiceOrder: order = [] }: Picked) {
-	const rank = (id: TrackService) =>
-		order.includes(id) ? order.indexOf(id) : order.length
-	return [...trackServices].sort((a, b) => rank(a.id) - rank(b.id))
-}
-
 /** The services with a button on each track: the ones picked, or the usual three. */
 export function shortcuts(picked: Picked) {
-	const shown = picked.trackShortcuts ?? usual
-	return orderedServices(picked)
-		.filter((service) => shown.includes(service.id))
+	const { trackShortcuts: shown = usual, trackServiceOrder: order = [] } = picked
+	const rank = (id: TrackService) =>
+		order.includes(id) ? order.indexOf(id) : order.length
+	return [...shown]
+		.sort((a, b) => rank(a) - rank(b))
+		.flatMap((id) => trackServices.filter((service) => service.id === id))
 		.slice(0, MAX_SHORTCUTS)
+}
+
+/** Adds or removes a service. With all places taken, it gets the last one. */
+export function toggleShortcut(picked: TrackService[], id: TrackService) {
+	if (picked.includes(id)) {
+		return picked.filter((other) => other !== id)
+	}
+	return [...picked.slice(0, MAX_SHORTCUTS - 1), id]
 }

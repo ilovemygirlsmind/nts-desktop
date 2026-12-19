@@ -10,113 +10,54 @@
 	right: 6.1rem;
 	top: 50%;
 	translate: 0 -50%;
-	width: 12rem;
 	background: #1e1e1e;
 	border: 1px solid #555;
 	line-height: 1;
 }
 
+/* Names the service that's pointed at. */
 .heading {
-	display: flex;
-	justify-content: space-between;
-	padding: 0.5rem 0.6rem;
-	border-bottom: 1px solid #3a3a3a;
+	padding: 0.6rem 0.75rem 0;
 	font-size: 0.65rem;
 	font-weight: bold;
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 }
 
-.heading span {
-	color: #aaa;
+.grid {
+	display: grid;
+	grid-template-columns: repeat(4, 2.5rem);
+	padding: 0.25rem;
 }
 
-.list {
-	list-style: none;
-	margin: 0;
-	padding: 0.15rem 0;
+.service {
+	height: 2.5rem;
+	padding: 0.6rem;
+	border: none;
+	background: none;
+	cursor: pointer;
+	outline: none;
 }
 
-.row {
-	display: flex;
-	height: 1.75rem;
+.service span {
+	display: block;
+	opacity: 0.3;
+	transition: opacity 150ms;
 }
 
-.row:hover,
-.dragged {
+.service:hover span {
+	opacity: 0.6;
+}
+
+.service.on span {
+	opacity: 1;
+}
+
+.service:hover {
 	background: #333;
 }
 
-.label {
-	flex: 1;
-	display: flex;
-	align-items: center;
-	gap: 0.5rem;
-	padding-left: 0.6rem;
-	font-size: 0.9rem;
-	cursor: pointer;
-}
-
-.label svg {
-	width: 1.1rem;
-	height: 1.1rem;
-}
-
-.label:has(:disabled) {
-	opacity: 0.4;
-	cursor: default;
-}
-
-.label input {
-	appearance: none;
-	flex-shrink: 0;
-	width: 0.85rem;
-	height: 0.85rem;
-	margin: 0;
-	border: 1.5px solid white;
-	cursor: inherit;
-}
-
-/* Square and filled, like the 1 and 2 on a card that's playing. */
-.label input:checked {
-	background: white
-		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2 6.2 4.8 9 10 3' fill='none' stroke='%23000' stroke-width='2'/%3E%3C/svg%3E")
-		center / 100%;
-}
-
-.handle {
-	width: 2rem;
-	padding: 0;
-	border: none;
-	background: none;
-	color: #999;
-	cursor: grab;
-	touch-action: none;
-}
-
-.handle:hover,
-.dragged .handle {
-	color: white;
-}
-
-.dragged .handle {
-	cursor: grabbing;
-}
-
-.handle svg {
-	display: block;
-	width: 0.75rem;
-	margin: auto;
-	stroke: currentColor;
-	stroke-width: 1.2;
-}
-
-.handle:focus-visible,
-.label input:focus-visible {
+.service:focus-visible {
 	outline: 1.5px solid white;
-	outline-offset: 2px;
-}
-
-.handle:focus-visible {
-	outline-offset: -4px;
+	outline-offset: -3px;
 }
