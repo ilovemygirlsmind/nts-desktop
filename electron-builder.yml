@@ -33,7 +33,7 @@ win:
     - target: nsis
       arch:
         - x64
-  # Where the app looks for updates: see "Releasing" in the README.
+  # Where the app looks for updates: see docs/development.md.
   publish:
     provider: github
     owner: ilovemygirlsmind

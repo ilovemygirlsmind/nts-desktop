@@ -2,7 +2,7 @@ name: CI/CD
 
 # Every push is checked and built for Mac and Windows; the installers are on the
 # run's page for two weeks. A version tag also makes a draft release with both.
-# See "Releasing" in the README.
+# See docs/development.md.
 on:
   push:
     branches:
