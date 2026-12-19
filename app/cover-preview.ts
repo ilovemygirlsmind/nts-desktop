@@ -25,7 +25,10 @@ export class CoverPreview {
 			// It takes neither the focus nor clicks.
 			focusable: false,
 			skipTaskbar: true,
-			backgroundColor: "#000000",
+			// macOS rounds a window's corners a lot: a sleeve's are nearly square,
+			// so the page draws its own.
+			roundedCorners: false,
+			transparent: true,
 			webPreferences: {
 				nodeIntegration: false,
 				contextIsolation: true,
@@ -36,7 +39,7 @@ export class CoverPreview {
 		this.window = window
 		window.setIgnoreMouseEvents(true)
 		window.setAlwaysOnTop(true, "pop-up-menu")
-		const page = `<body style="margin:0"><img src="${cover}" style="display:block;width:100vw;height:100vh">`
+		const page = `<body style="margin:0"><img src="${cover}" style="display:block;width:100vw;height:100vh;border-radius:2px">`
 		await window
 			.loadURL(`data:text/html,${encodeURIComponent(page)}`)
 			.catch(() => {})
