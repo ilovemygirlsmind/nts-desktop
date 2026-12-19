@@ -50,7 +50,7 @@ Turn on <code>Cover Art</code> in the NTS logo's menu to see the song's cover in
 <td width="50%" valign="top">
 <img src="./screens/feature-services.webp" width="100%" alt="Right-clicking a track to swap YouTube for SoundCloud, and dragging it to the front" /><br />
 <b>Your music services</b><br />
-Right-click a track to pick up to three to find songs on, and drag them into order.
+Like a song? The buttons next to it look it up on Spotify, YouTube or Bandcamp. Right-click a track to swap in Apple Music, SoundCloud and others, up to three, and drag them into order.
 </td>
 </tr></tbody>
 <tbody><tr>
