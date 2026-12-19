@@ -131,38 +131,8 @@ export class NTSApplication {
 		this.window.on("blur", () => this.handleBlur())
 		this.watchTray(this.tray)
 		this.tray.setToolTip("NTS: click to open, right-click for the menu")
-		// Opened from here, a click closes the window. Opened from 1, 2 or the
-		// song, it stays open, so the click scrolls or nudges instead.
-		this.tray.on("click", () => {
-			// The mixtape's disc is still on the logo but something else is
-			// playing (or nothing): go back to the mixtape.
-			if (this.mixtapeDisc && this.playing !== "mixtape" && this.mixtapes.selected) {
-				this.window.webContents.send("play-mixtape", this.mixtapes.selected)
-				return
-			}
-			if (this.isOpen() && this.anchor !== this.tray) {
-				// Opened from 1, 2 or the song: the window scrolls back up from
-				// a tracklist, or nudges if it is on the photo already.
-				this.window.webContents.send("logo-click")
-			} else if (this.clickCloses()) {
-				this.close()
-			} else {
-				this.open()
-			}
-		})
-		// With a mixtape's disc on the logo, a right-click takes it off (and
-		// stops the mixtape if it's playing); otherwise it opens the menu.
-		this.tray.on("right-click", () => {
-			if (this.mixtapeDisc) {
-				if (this.playing === "mixtape") {
-					this.window.webContents.send("play-mixtape", null)
-				}
-				this.mixtapeDisc = false
-				this.updateIcon()
-			} else {
-				this.openMenu()
-			}
-		})
+		this.tray.on("click", () => this.clickLogo(this.tray))
+		this.tray.on("right-click", () => this.rightClickLogo(this.tray))
 
 		// @ts-expect-error: only supported on macOS
 		this.tray.on("drop-text", (_evt: IpcMainEvent, url: string) => this.openURL(url))
@@ -184,7 +154,11 @@ export class NTSApplication {
 
 		ipcMain.on("close", () => this.close())
 		ipcMain.on("logo-scrolled", () => {
-			this.anchor = this.tray
+			// On Windows the window may be next to the strip, and move with it.
+			if (this.anchor !== this.songStrip) {
+				this.anchor = this.tray
+			}
+			this.fromLogo = true
 		})
 		ipcMain.on("tracklist", (_evt: IpcMainEvent, channel: number | string) =>
 			this.openTracklist(channel),
@@ -388,6 +362,8 @@ export class NTSApplication {
 	overTray = false
 	/** The menu bar item the window last opened under. */
 	anchor: Tray | SongStrip | null = null
+	/** Whether it answers to the logo, so that clicking that closes it. */
+	fromLogo = false
 
 	/** Notes a press on one of our menu bar items: see handleBlur. */
 	pressTray() {
@@ -435,8 +411,7 @@ export class NTSApplication {
 
 	handlePlaying(_evt: IpcMainEvent, channel: 1 | 2 | string | null) {
 		this.playing = channel
-		// Below the song, the mixtape has a button of its own.
-		if (channel === "mixtape" && this.channelButtons !== "strip") {
+		if (channel === "mixtape") {
 			this.mixtapeDisc = true
 		}
 		this.updateChannelButtons()
@@ -637,6 +612,7 @@ export class NTSApplication {
 			// The window answers to the song again, so the logo scrolls
 			// back up from the tracklist rather than closing.
 			this.anchor = song
+			this.fromLogo = false
 			this.window.webContents.send("song-click", this.playing)
 		} else if (this.clickCloses()) {
 			this.close()
@@ -663,11 +639,13 @@ export class NTSApplication {
 		if (!this.songStrip) {
 			const strip: SongStrip = new SongStrip(this.tray, this.songStripPlace, {
 				onClick: (button) =>
-					button ? this.clickStripButton(button) : this.handleSongClick(strip),
-				onTurn: (by) => this.window.webContents.send("turn-mixtape", by),
+					button
+						? this.clickStripButton(button, strip)
+						: this.handleSongClick(strip),
+				onTurn: (by) => this.turnMixtape(by),
 				onMenu: (button) => {
 					if (button) {
-						this.rightClickStripButton(button)
+						this.rightClickStripButton(button, strip)
 						return
 					}
 					this.close()
@@ -714,44 +692,103 @@ export class NTSApplication {
 				title: channelHint(channel, playing),
 			}
 		}
+		return { 1: live(1), 2: live(2), logo: this.stripLogo() }
+	}
+
+	/** The NTS logo, or the mixtape's disc in its place: see mixtapeDisc. */
+	stripLogo(): StripButtons["logo"] {
 		const { dial } = this.mixtapes
+		if (!this.mixtapeDisc || !dial) {
+			return {
+				image: logoImage().toDataURL(),
+				color: null,
+				playing: false,
+				title:
+					"NTS: click to open, right-click for the menu, scroll for the mixtapes",
+			}
+		}
 		const playing = this.playing === "mixtape"
 		const hint = playing
-			? "click to show, right-click to stop"
-			: "click to play, right-click to show"
+			? "click to open, right-click to stop"
+			: "click to play, right-click for the logo"
 		return {
-			1: live(1),
-			2: live(2),
-			mixtape: {
-				image: dial?.icon ?? null,
-				color: dial?.color ?? null,
-				playing,
-				title: dial ? `${dial.title}: ${hint}, scroll to change` : "",
-			},
+			image: dial.icon,
+			color: dial.color,
+			playing,
+			title: `${dial.title}: ${hint}, scroll to change`,
+			disc: true,
 		}
 	}
 
-	/** The same as the buttons in the tray, and alike for the mixtape. */
-	clickStripButton(button: StripButton) {
-		if (button !== "mixtape") {
+	/** The same as the buttons in the tray and the Mac's menu bar. */
+	clickStripButton(button: StripButton, strip: SongStrip) {
+		if (button === "logo") {
+			this.clickLogo(strip)
+		} else {
 			this.clickChannel(button === "1" ? 1 : 2)
-		} else if (this.playing !== "mixtape") {
-			if (this.mixtapes.selected) {
-				this.playMixtape(this.mixtapes.selected)
-			}
-		} else {
-			this.clickPlaying("mixtape")
 		}
 	}
 
-	rightClickStripButton(button: StripButton) {
-		if (button !== "mixtape") {
-			this.rightClickChannel(button === "1" ? 1 : 2)
-		} else if (this.playing === "mixtape") {
-			this.playMixtape(null)
+	rightClickStripButton(button: StripButton, strip: SongStrip) {
+		if (button === "logo") {
+			this.rightClickLogo(strip)
 		} else {
-			this.showChannel("mixtape")
+			this.rightClickChannel(button === "1" ? 1 : 2)
 		}
+	}
+
+	/** Turning the dial from the logo puts the mixtape on it right away. */
+	turnMixtape(by: number) {
+		if (this.mixtapes.list.length === 0) {
+			return
+		}
+		this.mixtapeDisc = true
+		this.updateIcon()
+		this.window.webContents.send("turn-mixtape", by)
+	}
+
+	/** Whether this logo is the one that carries the mixtape's disc. */
+	hasDisc(logo: Tray | SongStrip): boolean {
+		const inStrip = this.channelButtons === "strip"
+		return this.mixtapeDisc && (logo === this.tray) !== inStrip
+	}
+
+	/**
+	 * Opened from the logo, a click closes the window. Opened from 1, 2 or the
+	 * song, it stays open, so the click scrolls or nudges instead.
+	 */
+	clickLogo(logo: Tray | SongStrip) {
+		// The mixtape's disc is still on the logo but something else is
+		// playing (or nothing): go back to the mixtape.
+		if (this.hasDisc(logo) && this.playing !== "mixtape" && this.mixtapes.selected) {
+			this.window.webContents.send("play-mixtape", this.mixtapes.selected)
+			return
+		}
+		if (this.isOpen() && !this.fromLogo) {
+			// Opened from 1, 2 or the song: the window scrolls back up from
+			// a tracklist, or nudges if it is on the photo already.
+			this.window.webContents.send("logo-click")
+		} else if (this.clickCloses()) {
+			this.close()
+		} else {
+			this.open(logo, true)
+		}
+	}
+
+	/**
+	 * With a mixtape's disc on the logo, a right-click takes it off (and stops
+	 * the mixtape if it's playing); otherwise it opens the menu.
+	 */
+	rightClickLogo(logo: Tray | SongStrip) {
+		if (!this.hasDisc(logo)) {
+			void this.openMenu()
+			return
+		}
+		if (this.playing === "mixtape") {
+			this.window.webContents.send("play-mixtape", null)
+		}
+		this.mixtapeDisc = false
+		this.updateIcon()
 	}
 
 	async setSongStripPlace(place: StripPlace | null) {
@@ -896,6 +933,12 @@ export class NTSApplication {
 
 	updateIcon() {
 		const drawing = ++this.iconDrawing
+		if (this.channelButtons === "strip") {
+			// The logo below the song has the disc: this one keeps to the menu.
+			void this.songStrip?.setButtons(this.stripButtons())
+			setTrayImage(this.tray, makeIcon())
+			return
+		}
 		// A mixtape gets its disc on the logo: there is no button for it. In
 		// its colour while it plays, outlined like the 1 and 2 buttons when not.
 		const mixtape = this.mixtapeDisc ? this.mixtapes.current : null
@@ -964,8 +1007,9 @@ export class NTSApplication {
 	}
 
 	/** Opens the window under a menu bar item (the NTS logo by default). */
-	open(tray: Tray | SongStrip = this.tray) {
+	open(tray: Tray | SongStrip = this.tray, fromLogo = tray === this.tray) {
 		this.anchor = tray
+		this.fromLogo = fromLogo
 		this.window.webContents.send("open")
 
 		if (isWindows) {
@@ -1048,9 +1092,9 @@ export class NTSApplication {
 	}
 
 	/** Opens the window, under that channel's menu bar button, on its card. */
-	showChannel(channel: Live | "mixtape") {
+	showChannel(channel: Live) {
 		this.window.webContents.send("show-channel", channel)
-		const tray = channel === "mixtape" ? null : this.channelTrays[channel]
+		const tray = this.channelTrays[channel]
 		if (!this.isOpen()) {
 			this.open(tray ?? this.songStrip ?? this.tray)
 		}
@@ -1078,7 +1122,7 @@ export class NTSApplication {
 	}
 
 	/** A click on the button of what's playing. */
-	clickPlaying(channel: Live | "mixtape") {
+	clickPlaying(channel: Live) {
 		if (this.isOpen()) {
 			// The window scrolls back to the photo, or closes if it is already
 			// there (it knows which).
@@ -1134,7 +1178,6 @@ export class NTSApplication {
 		} else {
 			this.hideChannelButtons()
 		}
-		this.mixtapeDisc = where !== "strip" && this.playing === "mixtape"
 		this.updateIcon()
 		this.updateSongTray(this.currentSong)
 		await this.storePreferences({
@@ -1333,11 +1376,17 @@ function makeWindow(): BrowserWindow {
 	return window
 }
 
+/** The NTS letters, in black, without the space around them. */
+function logoImage(): NativeImage {
+	return nativeImage
+		.createFromPath(path.resolve(__dirname, menubar))
+		.crop({ x: 40, y: 53, width: 224, height: 192 })
+}
+
 /** The plain NTS logo, trimmed to the letters so they sit centred. */
 function makeIcon(): NativeImage {
 	if (isWindows) {
-		const logo = nativeImage.createFromPath(path.resolve(__dirname, menubar))
-		return trayIcon(logo, taskbarInk())
+		return trayIcon(logoImage(), taskbarInk())
 	}
 	return trimmedIcon(menubar, { x: 34, y: 47, width: 236, height: 204 }, 17)
 }
@@ -1895,7 +1944,7 @@ function channelButtonItems(
 ): MenuItemConstructorOptions[] {
 	const places: [ChannelButtons, string][] = [
 		["tray", "In the Tray"],
-		["strip", "Below the Song, with the Mixtape"],
+		["strip", "Below the Song"],
 		["hidden", "Hidden"],
 	]
 	return [

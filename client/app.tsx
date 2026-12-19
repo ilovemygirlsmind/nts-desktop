@@ -1,4 +1,3 @@
-import classnames from "classnames"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 
@@ -6,7 +5,7 @@ import "./global.css"
 
 import { type Stream, streams } from "~/lib/stream"
 
-import { electron, isWindows } from "./electron"
+import { electron } from "./electron"
 import { useLiveInfo } from "./lib/live"
 import { useLiveTracks } from "./lib/live-tracks"
 import { useMixtapes } from "./lib/mixtapes"
@@ -280,7 +279,7 @@ export function NTS() {
 				list: (mixtapes.data ?? []).map((m) => ({ alias: m.alias, title: m.title })),
 				selected: mixtape?.alias ?? null,
 				playing: playing === "mixtape",
-				// For its button below the song on Windows.
+				// For its disc on the logo below the song on Windows.
 				dial: mixtape
 					? { title: mixtape.title, icon: mixtape.icon, color: mixtape.color }
 					: null,
@@ -368,7 +367,7 @@ export function NTS() {
 		[selectMixtape, stop],
 	)
 
-	// Scrolling over the mixtape button on Windows turns the dial. Right away,
+	// Scrolling over the logo below the song on Windows turns the dial. Right away,
 	// so that the next click of the wheel counts on from here.
 	useEvent("turn-mixtape", (by: number) => flushSync(() => turnDial(by)), [turnDial])
 
@@ -443,7 +442,7 @@ export function NTS() {
 	// back to its photo, or close if it is already showing.
 	useEvent(
 		"channel-click",
-		function (channel: Stream | "mixtape") {
+		function (channel: 1 | 2) {
 			const idx = channelToIndex[channel]
 			if (index !== idx) {
 				setIndex(idx)
@@ -661,20 +660,10 @@ export function NTS() {
 			{/* The side chevrons belong to the cards, not over a tracklist. */}
 			{panel === null && (
 				<>
-					<button
-						type="button"
-						onClick={prev}
-						className={classnames(css.prev, isWindows && css.visible)}
-						data-drag
-					>
+					<button type="button" onClick={prev} className={css.prev} data-drag>
 						<Arrow direction="left" />
 					</button>
-					<button
-						type="button"
-						onClick={next}
-						className={classnames(css.next, isWindows && css.visible)}
-						data-drag
-					>
+					<button type="button" onClick={next} className={css.next} data-drag>
 						<Arrow direction="right" />
 					</button>
 				</>

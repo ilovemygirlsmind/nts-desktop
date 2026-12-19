@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [0.4.2]
+
+## Changed
+
+- The mixtape button below the song on Windows is now the NTS logo, as in the
+  Mac's menu bar: it opens the app and the menu, and shows the mixtape once one
+  plays
+- The arrows on Windows only show near the sides of the window, as on the Mac
+
 # [0.4.1]
 
 ## Changed

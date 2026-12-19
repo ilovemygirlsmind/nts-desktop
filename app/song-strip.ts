@@ -5,8 +5,8 @@ import { MARGIN, TASKBAR_HEIGHT } from "./windows"
 
 /**
  * The song playing now, in a small box over the tray: Windows' answer to the
- * song in the Mac's menu bar, as the tray only holds icons. The 1, 2 and
- * mixtape buttons can sit in a row below it, and then stay when nothing plays.
+ * song in the Mac's menu bar, as the tray only holds icons. The 1, 2 and logo
+ * of that menu bar can sit in a row below it, and then stay when nothing plays.
  */
 
 /** Where the strip was dragged to. The edge is the one that stays put when a
@@ -18,19 +18,26 @@ export type StripPlace = {
 	bottom?: number
 }
 
-export type StripButton = "1" | "2" | "mixtape"
+export type StripButton = "1" | "2" | "logo"
 
 /** How a button looks: its image, on a disc of its colour while it plays. */
 export type StripButtons = Record<
 	StripButton,
-	{ image: string | null; color: string | null; playing: boolean; title: string }
+	{
+		image: string
+		color: string | null
+		playing: boolean
+		title: string
+		/** On a disc: the mixtape in the logo's place. */
+		disc?: boolean
+	}
 >
 
 type Handlers = {
 	/** A click on one of the buttons, or (null) on the song. */
 	onClick: (button: StripButton | null) => void
 	onMenu: (button: StripButton | null) => void
-	/** The wheel turned over the mixtape button, by this many clicks. */
+	/** The wheel turned over the logo, by this many clicks. */
 	onTurn: (by: number) => void
 	onMoved: (place: StripPlace) => void
 	/** The strip moved up or down by itself, along with the taskbar. */
@@ -64,18 +71,18 @@ const page = `<!doctype html>
 	#row div { flex: 1; display: flex; align-items: center; justify-content: center; }
 	#song:hover, #row div:hover { background: #262626; }
 	#row img { width: 22px; height: 22px; }
-	/* The idle 1 and 2 are drawn in black. */
-	#row .live:not(.playing) img { filter: invert(1); }
-	#row span { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid white; }
-	#row .playing span { border: none; }
-	#row span img { width: 14px; height: 14px; }
-	#row .empty { opacity: 0.4; }
+	/* The logo and the idle 1 and 2 are drawn in black. */
+	#row div:not(.playing, .disc) img { filter: invert(1); }
+	#row .disc span { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid white; }
+	#row .disc.playing span { border: none; }
+	#row .disc img { width: 14px; height: 14px; }
+	#row div:not(.disc) span img { width: 24px; height: auto; }
 </style>
 <div id="song"><img alt=""></div>
 <div id="row">
-	<div class="live" data-button="1"><img alt="1"></div>
-	<div class="live" data-button="2"><img alt="2"></div>
-	<div data-button="mixtape"><span><img alt=""></span></div>
+	<div data-button="1"><img alt="1"></div>
+	<div data-button="2"><img alt="2"></div>
+	<div data-button="logo"><span><img alt="NTS"></span></div>
 </div>
 <script>
 	const song = document.getElementById("song")
@@ -96,15 +103,14 @@ const page = `<!doctype html>
 		}
 		row.hidden = !state.buttons
 		for (const button of state.buttons ? row.children : []) {
-			const { image, color, playing, title } = state.buttons[button.dataset.button]
+			const { image, color, playing, title, disc } = state.buttons[button.dataset.button]
 			const img = button.querySelector("img")
-			img.hidden = !image
-			if (image && img.src !== image) img.src = image
+			if (img.src !== image) img.src = image
 			button.title = title
 			button.classList.toggle("playing", playing)
-			button.classList.toggle("empty", !image)
-			const disc = button.querySelector("span")
-			if (disc) disc.style.background = playing && color ? color : ""
+			button.classList.toggle("disc", Boolean(disc))
+			const circle = button.querySelector("span")
+			if (circle) circle.style.background = playing && color ? color : ""
 		}
 	})
 	const buttonAt = (evt) =>
@@ -143,7 +149,7 @@ const page = `<!doctype html>
 	let wheel = 0
 	let wheelAt = 0
 	addEventListener("wheel", (evt) => {
-		if (buttonAt(evt) !== "mixtape" || !evt.wheelDeltaY) return
+		if (buttonAt(evt) !== "logo" || !evt.wheelDeltaY) return
 		const units = -evt.wheelDeltaY
 		const rested = evt.timeStamp - wheelAt > 300
 		wheelAt = evt.timeStamp
