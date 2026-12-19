@@ -6,7 +6,7 @@ import { app } from "electron"
 import { HIDDEN_FLAG, isWindows } from "./windows"
 
 /**
- * Opening NTS Desktop at login.
+ * Opening NTS Sidekick at login.
  *
  * macOS's own login items (which Electron's setLoginItemSettings uses) only
  * accept signed apps, and quietly refuse others. So when that fails, fall back
@@ -14,10 +14,15 @@ import { HIDDEN_FLAG, isWindows } from "./windows"
  * at login. macOS lists both under System Settings ▸ General ▸ Login Items.
  */
 
-const label = "be.romeovansnick.nts.open-at-login"
-const agent = path.join(os.homedir(), "Library", "LaunchAgents", `${label}.plist`)
+const label = "io.github.ilovemygirlsmind.nts-sidekick.open-at-login"
+const oldLabel = "be.romeovansnick.nts.open-at-login"
+const agent = agentPath(label)
 
-/** The .app bundle this copy of NTS Desktop runs from. */
+function agentPath(name: string): string {
+	return path.join(os.homedir(), "Library", "LaunchAgents", `${name}.plist`)
+}
+
+/** The .app bundle this copy of NTS Sidekick runs from. */
 function bundlePath(): string {
 	const exe = app.getPath("exe")
 	const idx = exe.indexOf(".app/")
@@ -77,6 +82,23 @@ export function setOpenAtLogin(
 `,
 	)
 	return "enabled"
+}
+
+/** Keeps opening at login on for the app's new name, if it was for the old. */
+export function moveOpenAtLogin() {
+	if (isWindows) {
+		// The update went into the same folder, with a new name for the app.
+		const old = path.join(path.dirname(app.getPath("exe")), "NTS Desktop.exe")
+		const args = [HIDDEN_FLAG]
+		if (app.getLoginItemSettings({ path: old, args }).openAtLogin) {
+			app.setLoginItemSettings({ openAtLogin: true, args })
+		}
+		return
+	}
+	if (existsSync(agentPath(oldLabel))) {
+		setOpenAtLogin(true)
+		rmSync(agentPath(oldLabel), { force: true })
+	}
 }
 
 function escapeXml(text: string): string {

@@ -1,4 +1,6 @@
-productName: NTS Desktop
+productName: NTS Sidekick
+# From when the app was called NTS Desktop. It has to stay on Windows: it's how
+# the installer finds the copy to update.
 appId: "be.romeovansnick.nts"
 
 directories:
@@ -8,6 +10,7 @@ directories:
 afterPack: scripts/sign-mac.cjs
 
 mac:
+  appId: "io.github.ilovemygirlsmind.nts-sidekick"
   icon: app/icon.icns
   category: public.app-category.music
   target:
@@ -22,7 +25,7 @@ mac:
     role: Viewer
 
 dmg:
-  artifactName: NTS-Desktop-${version}.${ext}
+  artifactName: NTS-Sidekick-${version}.${ext}
 
 win:
   icon: app/icon-windows.png
@@ -34,7 +37,7 @@ win:
   publish:
     provider: github
     owner: ilovemygirlsmind
-    repo: nts-desktop
+    repo: nts-sidekick
 
 nsis:
-  artifactName: NTS-Desktop-Setup-${version}.${ext}
+  artifactName: NTS-Sidekick-Setup-${version}.${ext}

@@ -1,5 +1,5 @@
 /**
- * Builds NTS Desktop on Windows, where there is no make. The same steps as the
+ * Builds NTS Sidekick on Windows, where there is no make. The same steps as the
  * Makefile's "build" and "app".
  *
  *   node scripts/build-windows.mjs            build dist/ and the installer

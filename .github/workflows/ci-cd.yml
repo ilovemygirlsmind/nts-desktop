@@ -48,13 +48,13 @@ jobs:
           - name: Mac
             os: macos-latest
             run: make build app
-            files: bundle/NTS-Desktop-*.dmg
+            files: bundle/NTS-Sidekick-*.dmg
           - name: Windows
             os: windows-latest
             run: node scripts/build-windows.mjs
             files: |
-              bundle/NTS-Desktop-Setup-*.exe
-              bundle/NTS-Desktop-Setup-*.exe.blockmap
+              bundle/NTS-Sidekick-Setup-*.exe
+              bundle/NTS-Sidekick-Setup-*.exe.blockmap
               bundle/latest.yml
     runs-on: ${{ matrix.os }}
     steps:
@@ -113,8 +113,8 @@ jobs:
           grep -qx "version: $version" files/latest.yml
           node scripts/release-notes.mjs "$GITHUB_REF_NAME" > notes.md
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
-            --title "NTS Desktop $version" --notes-file notes.md \
-            "files/NTS-Desktop-$version.dmg" \
-            "files/NTS-Desktop-Setup-$version.exe" \
-            "files/NTS-Desktop-Setup-$version.exe.blockmap" \
+            --title "NTS Sidekick $version" --notes-file notes.md \
+            "files/NTS-Sidekick-$version.dmg" \
+            "files/NTS-Sidekick-Setup-$version.exe" \
+            "files/NTS-Sidekick-Setup-$version.exe.blockmap" \
             files/latest.yml

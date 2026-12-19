@@ -1,6 +1,6 @@
 <img src="./screens/icon.png" width="144" height="144" />
 
-# NTS Desktop
+# NTS Sidekick
 
 [NTS Radio](https://www.nts.live) in your menu bar or taskbar. Click `1` or `2` and
 it plays, without a browser tab or a window in the way. The NTS logo opens the player,
@@ -20,7 +20,7 @@ Supporter](https://www.nts.live/supporters).
 Free and unofficial: it isn't made by NTS.
 
 > [!IMPORTANT]
-> **This is a fork. I didn't design or create the original app.**
+> **This is a fork of NTS Desktop. I didn't design or create the original app.**
 >
 > - **[NTS Desktop](https://github.com/romeovs/nts-desktop)** was designed and built
 >   by **[Romeo Van Snick](https://github.com/romeovs)**. This version is built on
@@ -30,12 +30,12 @@ Free and unofficial: it isn't made by NTS.
 >
 > This fork adds a Windows version, the Infinite Mixtapes, and more controls in the
 > menu bar. If something in it is broken, please [report it
-> here](https://github.com/ilovemygirlsmind/nts-desktop/issues), not to them.
+> here](https://github.com/ilovemygirlsmind/nts-sidekick/issues), not to them.
 
 ## How to use it on Windows
 
-**[Download the latest version](https://github.com/ilovemygirlsmind/nts-desktop/releases/latest)**,
-run `NTS-Desktop-Setup-<version>.exe`, and NTS opens. The app isn't signed, so
+**[Download the latest version](https://github.com/ilovemygirlsmind/nts-sidekick/releases/latest)**,
+run `NTS-Sidekick-Setup-<version>.exe`, and NTS opens. The app isn't signed, so
 Windows may warn about it: choose `More info > Run anyway`. After that it updates
 itself.
 
@@ -103,8 +103,8 @@ buttons out of the tray. They stay when nothing plays.
 
 ## How to use it on a Mac
 
-**[Download the latest version](https://github.com/ilovemygirlsmind/nts-desktop/releases/latest)**:
-open `NTS-Desktop-<version>.dmg` and drag `NTS Desktop` to `Applications`.
+**[Download the latest version](https://github.com/ilovemygirlsmind/nts-sidekick/releases/latest)**:
+open `NTS-Sidekick-<version>.dmg` and drag `NTS Sidekick` to `Applications`.
 
 The app isn't signed, so macOS blocks it the first time. Open it once, close the
 warning, then go to `System Settings > Privacy & Security`, scroll down and click
@@ -201,7 +201,7 @@ The builds need the Firebase config for live tracklists. Set it once, from a fol
 that has `firebase.config.json`:
 
 ```
-gh secret set FIREBASE_CONFIG -R ilovemygirlsmind/nts-desktop < firebase.config.json
+gh secret set FIREBASE_CONFIG -R ilovemygirlsmind/nts-sidekick < firebase.config.json
 ```
 
 Every other push is built too, without a release. The installers are at the bottom of
@@ -243,7 +243,7 @@ To build the application run:
 make build app
 ```
 
-The app will now be in `bundle/mac-universal/NTS Desktop.app`.
+The app will now be in `bundle/mac-universal/NTS Sidekick.app`.
 
 ## Credits
 
@@ -255,5 +255,5 @@ The app will now be in `bundle/mac-universal/NTS Desktop.app`.
 - **[ilovemygirlsmind](https://github.com/ilovemygirlsmind)** maintains this fork and
   its additions.
 
-NTS Desktop is released under the [MIT license](./LICENSE), copyright Romeo Van Snick.
-It isn't affiliated with NTS.
+Like NTS Desktop, NTS Sidekick is released under the [MIT license](./LICENSE), copyright
+Romeo Van Snick. It isn't affiliated with NTS.

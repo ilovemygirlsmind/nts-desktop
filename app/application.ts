@@ -904,9 +904,9 @@ export class NTSApplication {
 			return
 		}
 		const { response } = await dialog.showMessageBox({
-			message: "Allow NTS Desktop to open at login",
+			message: "Allow NTS Sidekick to open at login",
 			detail:
-				"macOS needs your OK first: switch on NTS Desktop in System Settings ▸ General ▸ Login Items.",
+				"macOS needs your OK first: switch on NTS Sidekick in System Settings ▸ General ▸ Login Items.",
 			buttons: ["Open Login Items", "Later"],
 			defaultId: 0,
 		})
@@ -1224,7 +1224,7 @@ export class NTSApplication {
 		if (!filename.endsWith(".webloc")) {
 			this.evts.emit(
 				"error",
-				`NTS Desktop can only open ${isWindows ? ".url and " : ""}.webloc files`,
+				`NTS Sidekick can only open ${isWindows ? ".url and " : ""}.webloc files`,
 			)
 			return
 		}
@@ -1279,7 +1279,7 @@ export class NTSApplication {
 	}
 
 	openAbout() {
-		shell.openExternal("https://github.com/romeovs/nts-desktop")
+		shell.openExternal("https://github.com/ilovemygirlsmind/nts-sidekick")
 	}
 
 	// Opens a search for a track. NTS tracklists only have artist and title text,

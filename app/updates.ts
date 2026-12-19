@@ -40,14 +40,14 @@ export class Updates {
 			this.state = "downloading"
 			this.version = info.version
 			this.answer(
-				`Downloading NTS Desktop ${info.version}. Click here to install it and restart as soon as it's ready.`,
+				`Downloading NTS Sidekick ${info.version}. Click here to install it and restart as soon as it's ready.`,
 				() => this.install(),
 			)
 		})
 		this.updater.on("update-not-available", (info) => {
 			this.state = "idle"
 			this.wanted = false
-			this.answer(`You have the latest version of NTS Desktop (${info.version})`)
+			this.answer(`You have the latest version of NTS Sidekick (${info.version})`)
 		})
 		this.updater.on("update-downloaded", (info) => {
 			this.state = "ready"
@@ -58,7 +58,7 @@ export class Updates {
 				return
 			}
 			this.handlers.notify(
-				`NTS Desktop ${info.version} is ready. Click here to install it and restart, or it installs when you quit.`,
+				`NTS Sidekick ${info.version} is ready. Click here to install it and restart, or it installs when you quit.`,
 				() => this.install(),
 			)
 		})
@@ -71,7 +71,7 @@ export class Updates {
 			this.wanted = false
 			this.asked = false
 			if (failed) {
-				this.handlers.notify("Could not update NTS Desktop. Try again later.")
+				this.handlers.notify("Could not update NTS Sidekick. Try again later.")
 			}
 		})
 	}

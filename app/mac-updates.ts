@@ -6,7 +6,7 @@ import { net, app, shell } from "electron"
  * the download, and the user drags the new app over the old one.
  */
 
-const REPO = "ilovemygirlsmind/nts-desktop"
+const REPO = "ilovemygirlsmind/nts-sidekick"
 const LATEST = `https://api.github.com/repos/${REPO}/releases/latest`
 
 // Leave the app to start first, then look a few times a day.
@@ -49,12 +49,12 @@ export class MacUpdates {
 			if (this.update && (asked || this.update.version !== known)) {
 				// Once for every version, not at every check.
 				this.notify(
-					`NTS Desktop ${this.update.version} is out. Click here to download it, then drag it to Applications to replace this one.`,
+					`NTS Sidekick ${this.update.version} is out. Click here to download it, then drag it to Applications to replace this one.`,
 					() => this.download(),
 				)
 			} else if (asked) {
 				this.notify(
-					`You have the latest version of NTS Desktop (${app.getVersion()})`,
+					`You have the latest version of NTS Sidekick (${app.getVersion()})`,
 				)
 			}
 		} catch (err) {

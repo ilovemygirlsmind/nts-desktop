@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Changed
 
+- The app is now called NTS Sidekick: it used to share the name NTS Desktop with the
+  app it's a fork of. Windows updates to it as usual, and keeps your settings
 - Clicking `1` or `2` while it plays stops it, and a right-click opens the player:
   these were the other way around
 - The help screen says who made the original app
