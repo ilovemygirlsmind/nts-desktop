@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Find on Apple Music`, `YouTube Music` and `SoundCloud`, next to Spotify and the others
   in the menu
 - `Open Shop...` in the menu opens the NTS shop
+- `Play Copied Show Link` is in the Mac menu too
 
 ## Changed
 

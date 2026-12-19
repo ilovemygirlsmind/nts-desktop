@@ -34,10 +34,38 @@ choose `More info > Run anyway`. Then drag `1`, `2` and the NTS logo out from be
 - **Live radio.** Click `1` or `2` to play, and again to stop. Click the NTS logo to open
   the player, and swipe sideways to switch channels.
 - **The tracklist.** Swipe up in the player for the song playing and the ones before it.
-  The song can sit in the menu bar or above the taskbar too.
+  On Windows the song also sits above the taskbar. On a Mac, turn on `Show Song in Menu
+  Bar` in the NTS logo's menu.
 - **Infinite Mixtapes.** Swipe to the third card and scroll to turn the dial.
-- **The archive.** Drag a show's link from [nts.live](https://www.nts.live) onto the
-  player.
+
+## Features
+
+<table>
+<tbody><tr>
+<td width="50%" valign="top">
+<img src="./screens/feature-covers.webp" width="100%" alt="On a Mac: pointing at the cover in the menu bar shows it larger, and clicking the song opens the tracklist with the cover next to it" /><br />
+<b>Cover art</b><br />
+Turn on <code>Cover Art</code> in the NTS logo's menu to see the song's cover in the tracklist, and in the menu bar or above the taskbar.
+</td>
+<td width="50%" valign="top">
+<img src="./screens/feature-services.webp" width="100%" alt="Right-clicking a track to swap YouTube for SoundCloud, and dragging it to the front" /><br />
+<b>Your music services</b><br />
+Right-click a track to pick up to three to find songs on, and drag them into order.
+</td>
+</tr></tbody>
+<tbody><tr>
+<td width="50%" valign="top">
+<img src="./screens/feature-archive.webp" width="100%" alt="On Windows: dragging a show's link onto the player, which plays the show" /><br />
+<b>Shows from the archive</b><br />
+Drag a show's link from <a href="https://www.nts.live">nts.live</a> onto the player. Or copy it, right-click the NTS logo and pick <code>Play Copied Show Link</code>.
+</td>
+<td width="50%" valign="top">
+<img src="./screens/feature-buttons.webp" width="100%" alt="Clicking 2 and then 1 in the row of buttons below the song on Windows" /><br />
+<b>Buttons by the song</b> (on Windows)<br />
+<code>Channel Buttons &gt; Below the Song</code> moves <code>1</code> and <code>2</code> out of the taskbar.
+</td>
+</tr></tbody>
+</table>
 
 Everything else is in the NTS logo's right-click menu.
 
@@ -72,21 +100,15 @@ account you also see the songs on NTS 1 and 2: right-click the NTS logo and pick
 
 - While a mixtape plays, its icon is in the menu bar or taskbar. Right-click it to stop
   the mixtape.
-- On a Mac, turn on `Show Song in Menu Bar` in the NTS logo's menu to see the song
-  there.
-- On Windows, you can also copy a show's link, right-click the NTS logo and pick
-  `Play Copied Show Link`.
 - On Windows with a mouse, drag a card sideways to switch channels, and scroll down on a
   show for its tracklist.
-- Right-click a track in the tracklist to pick up to three music services to find songs
-  on, and drag them into order.
-- Turn on `Cover Art` in the NTS logo's menu to see the cover of the song playing. It's
-  looked up by name on Deezer and MusicBrainz. Discogs knows more rarities: pick
-  `Get a Discogs Token...`, generate one there, copy it and pick `Use Copied Discogs Token`.
-- On Windows, drag the song's box anywhere, or right-click it to find the song on a
-  music service.
-- On Windows, `Channel Buttons > Below the Song` moves the buttons out of the taskbar
-  and into the corner.
+- `Colorless Menu Bar`, or `Colorless Icons` on Windows, shows what's playing in white or
+  black instead of red.
+- On Windows, drag the song's box where you like it, or right-click it to find the song on
+  a music service.
+- Covers are looked up by name on Deezer and MusicBrainz. Discogs knows more rarities: pick
+  `Cover Art > Get a Discogs Token...`, generate one there, copy it and pick `Use Copied
+  Discogs Token`.
 
 </details>
 
@@ -97,7 +119,8 @@ Designed and built by **[Romeo Van Snick](https://github.com/romeovs)** as
 **[tedigc](https://github.com/tedigc)**'s
 [nts-desktop-app](https://github.com/tedigc/nts-desktop-app). This fork, with the ➀ and ➁
 buttons, the track ID options, Infinite Mixtapes, Windows functionality, and extra
-controls, is looked after by **[ilovemygirlsmind](https://github.com/ilovemygirlsmind)**.
+controls, is created and looked after by
+**[ilovemygirlsmind](https://github.com/ilovemygirlsmind)**.
 
 Free, unofficial and not affiliated with NTS. [MIT license](./LICENSE), copyright Romeo
 Van Snick. To build it yourself, see [Development](./docs/development.md).

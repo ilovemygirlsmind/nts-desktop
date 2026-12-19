@@ -2243,9 +2243,9 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 			click: () => application.browse(),
 		},
 		{
-			// Links can't be dropped on a tray icon: copying one is easier.
+			// Windows can't take links dropped on a tray icon, and copying one is
+			// often easier anyway.
 			label: "Play Copied Show Link",
-			visible: isWindows,
 			click: () => void application.openURL(clipboard.readText().trim()),
 		},
 		{

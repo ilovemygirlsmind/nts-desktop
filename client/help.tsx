@@ -40,7 +40,7 @@ export function Help(props: Props) {
 			<p>
 				{isWindows
 					? "To play a show from the archive, copy its link, then right-click the NTS icon and pick Play Copied Show Link. You can also drop a link onto this window."
-					: "To play a show from the archive, drag the link from your browser to the menubar icon or onto this window. A webloc file will work too."}{" "}
+					: "To play a show from the archive, drag the link from your browser to the menubar icon or onto this window. Or copy the link, then right-click the icon and pick Play Copied Show Link."}{" "}
 				Its card appears after Infinite Mixtapes.
 			</p>
 			<p>
