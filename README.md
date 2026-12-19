@@ -8,7 +8,10 @@ with the Infinite Mixtapes and shows from the archive.
 
 **On a Mac**
 
-<img src="./screens/top-mac.png" width="435" alt="The 1, 2 and NTS icons in the Mac's menu bar, with NTS 2 playing" />
+<img src="./screens/top-mac.png" width="555" alt="The song playing and the 1, 2 and NTS icons in the Mac's menu bar, with NTS 2 playing" />
+
+The song playing can sit there too, if you're an [NTS
+Supporter](https://www.nts.live/supporters).
 
 **On Windows**
 
