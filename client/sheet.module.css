@@ -25,9 +25,8 @@
 .tab {
 	position: absolute;
 	bottom: 0;
-	left: 0;
-	right: 0;
-	margin: auto;
+	/* In line with the show's name above it. */
+	left: 0.5rem;
 	width: max-content;
 	z-index: 20;
 	display: flex;

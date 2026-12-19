@@ -68,7 +68,7 @@ const WINDOW_SIZE = { width: 360, height: 270 }
 const TOGGLE_SHORTCUT = isWindows ? "Control+Alt+N" : "Control+N"
 
 export type TrackSearch = {
-	service: "spotify" | "youtube" | "bandcamp" | "discogs" | "lyrics"
+	service: "spotify" | "apple-music" | "youtube" | "bandcamp" | "discogs" | "lyrics"
 	artist: string
 	title: string
 }
@@ -1321,6 +1321,11 @@ export class NTSApplication {
 			return
 		}
 
+		if (search.service === "apple-music") {
+			shell.openExternal(`https://music.apple.com/search?term=${query}`)
+			return
+		}
+
 		if (search.service === "bandcamp") {
 			// Bandcamp's search, narrowed to tracks.
 			shell.openExternal(`https://bandcamp.com/search?q=${query}&item_type=t`)
@@ -1352,6 +1357,10 @@ export class NTSApplication {
 				"https://discord.com/channels/909834111592591421/935528991501209600",
 			)
 		}
+	}
+
+	openShop() {
+		shell.openExternal("https://shop.nts.live")
 	}
 
 	openSchedule() {
@@ -1937,6 +1946,12 @@ function songItems(application: NTSApplication): MenuItemConstructorOptions[] {
 			click: () => search("spotify"),
 		},
 		{
+			// Menu only, like Discogs.
+			label: "Find on Apple Music",
+			enabled: Boolean(track),
+			click: () => search("apple-music"),
+		},
+		{
 			label: "Find on YouTube",
 			enabled: Boolean(track),
 			click: () => search("youtube"),
@@ -2094,6 +2109,10 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 			label: "Open Explore...",
 			click: () => application.openExplore(),
 		},
+		{
+			label: "Open Shop...",
+			click: () => application.openShop(),
+		},
 		{ type: "separator" },
 		isWindows
 			? {
@@ -2108,12 +2127,6 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 						void application.setChannelButtons(item.checked ? "tray" : "hidden"),
 				},
 		{
-			label: isWindows ? "Colorless Icons" : "Colorless Menu Bar",
-			type: "checkbox",
-			checked: application.colorless,
-			click: (item) => void application.setColorless(item.checked),
-		},
-		{
 			label: isWindows ? "Show Song Strip" : "Show Song in Menu Bar",
 			type: "checkbox",
 			checked: application.menuBarSong,
@@ -2124,6 +2137,12 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 			type: "checkbox",
 			checked: application.notifySongs,
 			click: (item) => void application.setNotifySongs(item.checked),
+		},
+		{
+			label: isWindows ? "Colorless Icons" : "Colorless Menu Bar",
+			type: "checkbox",
+			checked: application.colorless,
+			click: (item) => void application.setColorless(item.checked),
 		},
 		{ type: "separator" },
 		{
