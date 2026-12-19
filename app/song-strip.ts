@@ -28,6 +28,8 @@ export type StripButtons = Record<
 		color: string | null
 		playing: boolean
 		title: string
+		/** Without colour: white while it plays, with the number or icon in black. */
+		colorless?: boolean
 		/** On a disc: the mixtape in the logo's place. */
 		disc?: boolean
 	}
@@ -72,7 +74,7 @@ const page = `<!doctype html>
 	#song:hover, #row div:hover { background: #262626; }
 	#row img { width: 22px; height: 22px; }
 	/* The logo and the idle 1 and 2 are drawn in black. */
-	#row div:not(.playing, .disc) img { filter: invert(1); }
+	#row div:not(.playing, .disc) img, #row .playing.colorless img { filter: invert(1); }
 	#row .disc span { display: flex; align-items: center; justify-content: center; box-sizing: border-box; width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid white; }
 	#row .disc.playing span { border: none; }
 	#row .disc img { width: 14px; height: 14px; }
@@ -103,11 +105,12 @@ const page = `<!doctype html>
 		}
 		row.hidden = !state.buttons
 		for (const button of state.buttons ? row.children : []) {
-			const { image, color, playing, title, disc } = state.buttons[button.dataset.button]
+			const { image, color, playing, title, colorless, disc } = state.buttons[button.dataset.button]
 			const img = button.querySelector("img")
 			if (img.src !== image) img.src = image
 			button.title = title
 			button.classList.toggle("playing", playing)
+			button.classList.toggle("colorless", Boolean(colorless))
 			button.classList.toggle("disc", Boolean(disc))
 			const circle = button.querySelector("span")
 			if (circle) circle.style.background = playing && color ? color : ""

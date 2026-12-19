@@ -32,15 +32,13 @@ in view.
 
 ### Listen live
 
-- Click `1` or `2` to play that channel, and click it again to open the player.
-  Right-click it to stop.
+- Click `1` or `2` to play that channel, and click it again to stop. Right-click it
+  to open the player.
 - The box in the corner shows what's playing. Click it for the tracklist,
   right-click it to find the song on Spotify, YouTube or Bandcamp, or drag it
   anywhere.
-- Song names and live tracklists need an [NTS
-  Supporter](https://www.nts.live/supporters) login: right-click the NTS logo and
-  pick `Log in to get live tracks...`. Without one, the box shows the name of the
-  show.
+- Song names and live tracklists need a login: see [Logging in](#logging-in). Without
+  one, the box shows the name of the show.
 
 ### Tune the Infinite Mixtapes
 
@@ -73,6 +71,12 @@ buttons out of the tray. They stay when nothing plays.
 - Scroll over the logo to change mixtapes. While one plays, the logo shows it, and a
   right-click stops it.
 
+### Do without the colors
+
+Right-click the NTS logo and pick `Colorless Icons`. What's playing then shows as a
+solid white circle, instead of in red or a mixtape's color. On a light taskbar, it's
+black.
+
 ### Shortcuts
 
 | Press | To |
@@ -90,49 +94,75 @@ buttons out of the tray. They stay when nothing plays.
 
 ## How to use it on a Mac
 
-- Click the NTS logo in the menubar to open the player.
-- Use the left and right buttons on the player to navigate between channels. You
-  can also use the arrow keys.
-- Click the play/stop button on the live streams to play them. Spacebar works
-  too.
-- On the live streams click the tracklist button in to top right corner to open
-  the live tracklist in the browser. (This will only work if you are an [NTS
-  Supporter](https://www.nts.live/supporters)).
-- Drop the link from the browser to an archive show on the menubar icon to play
-  it, `.webloc` files work too.
-- On the archive screen, you can scroll down to reveal the controls and
-  tracklist.
-- Click on a tracklist item to copy the information.
-- Press `⌘Q` when the window is open.
-- You can refresh the app with `⌘R`
-- `ctrl + N` will open NTS Desktop
-- Pressing `T` when the window is open will open the tracklist
-- Pressing `C` when the window is open will open the chat window for that
-  channel
-- Pressing `1` or `2` when the window is open will start playing the
-  corresponding channel
-- Pressing `-` and `+` will control the volume of the player
+**[Download the latest version](https://github.com/ilovemygirlsmind/nts-desktop/releases/latest)**:
+open `NTS-Desktop-<version>.dmg` and drag `NTS Desktop` to `Applications`.
 
-<img src="./screens/rec1.gif" width="400" />
-<img src="./screens/rec2.gif" width="400" />
-<img src="./screens/rec3.gif" width="400" />
+The app isn't signed, so macOS blocks it the first time. Open it once, close the
+warning, then go to `System Settings > Privacy & Security`, scroll down and click
+`Open Anyway`. You only do this once per version.
+
+The app tells you when there's a new version. Click the notification, or pick
+`Download Version ...` in the NTS icon's menu, and drag the new app over the old one.
+Your settings stay.
+
+NTS lives in the menu bar, at the top right of the screen.
+
+<img src="./screens/mac-menubar.png" width="500" alt="The 1, 2 and NTS icons in the menu bar, with NTS 2 playing and the player below them" />
+
+### Listen live
+
+- Click `1` or `2` to play that channel, and click it again to stop. Right-click it
+  to open the player.
+- Click the NTS logo to open the player, and right-click it for the menu.
+- Pick `Show Song in Menu Bar` in that menu to see what's playing next to the icons.
+  Click the song for the tracklist.
+- Song names and live tracklists need a login: see [Logging in](#logging-in).
+
+### Tune the Infinite Mixtapes
+
+Open the player and go to the third card. Scroll to turn the dial, and it plays once
+you stop. The mixtape's icon joins the NTS logo in the menu bar, and stays there when
+you go back to `1` or `2`, so a click brings the mixtape back. Right-click it to take
+it away.
+
+<img src="./screens/mac-mixtapes.gif" width="400" alt="Turning the dial from Poolside to Memory Lane" />
+
+### Play a show from the archive
+
+Drag the link of a show on [nts.live](https://www.nts.live) onto the NTS logo or the
+player. `.webloc` files work too. Scroll down on the show for its controls and
+tracklist, and click a track to copy it.
+
+<img src="./screens/mac-archive.png" width="700" alt="A show from the archive, and its tracklist" />
+
+### Do without the colors
+
+Right-click the NTS logo and pick `Colorless Menu Bar`. What's playing then shows as a
+solid white circle, instead of in red or a mixtape's color. On a light menu bar, it's
+black.
+
+<img src="./screens/mac-colorless.png" width="400" alt="The menu bar without colors, with NTS 2 playing and with a mixtape playing" />
+
+### Shortcuts
+
+The same as [on Windows](#shortcuts), apart from these:
+
+| Press | To |
+| --- | --- |
+| `ctrl + N` | Open or close the player, from anywhere |
+| `⌘R` | Refresh the app |
+| `⌘Q` | Quit |
+
+## Logging in
+
+You don't need an account to listen. The names of songs on NTS 1 and 2, and their live
+tracklists, are only for [NTS Supporters](https://www.nts.live/supporters).
+
+If you are one, right-click the NTS logo, pick `Log in to get live tracks...`, and
+fill in the email and password of your NTS account. The app stays logged in, and
+keeps them encrypted on your computer.
 
 ## Installation
-
-Go to the [Releases Page](https://github.com/ilovemygirlsmind/nts-desktop/releases) and
-fetch the `.dmg` file from the latest release.
-
-Open the disk image and drag the `NTS Desktop` app to `Applications` and open
-it.
-
-The first time you open the app, it will show an erro because the app isn't
-signed. I do not have a Mac Developer license.
-
-To open the app anyway, you can:
-
-```
-System Preferences > Security & Privacy > General > Open Anyway
-```
 
 ### Windows
 
@@ -160,10 +190,10 @@ builds both, so a release can be made from any computer:
 2. Tag it and push the tag: `git tag v<version>`, then `git push origin v<version>`.
 3. GitHub builds both installers and puts them in a draft release, with the notes
    from the changelog. Try them, then press `Publish release`. That's when Windows
-   users get the update.
+   users get the update, and Mac users a notification about it.
 
 Keep all of the draft's files: without `latest.yml`, nobody on Windows gets the
-update.
+update, and without the `.dmg`, nobody on a Mac hears about it.
 
 The builds need the Firebase config for live tracklists. Set it once, from a folder
 that has `firebase.config.json`:

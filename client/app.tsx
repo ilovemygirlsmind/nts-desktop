@@ -438,8 +438,8 @@ export function NTS() {
 		[index, panel],
 	)
 
-	// Clicking the playing channel in the menu bar while the window is open: go
-	// back to its photo, or close if it is already showing.
+	// Right-clicking 1 or 2 in the menu bar while the window is open: go to that
+	// channel's photo, or close if it is already showing.
 	useEvent(
 		"channel-click",
 		function (channel: 1 | 2) {

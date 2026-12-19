@@ -5,6 +5,28 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [0.5.0]
+
+## Added
+
+- A Mac download, with everything the Windows version has had since 0.3.0: the
+  Infinite Mixtapes and their dial, `1` and `2` buttons, and the song playing, all in
+  the menu bar
+- The Mac app tells you when there's a new version, and downloads it with a click
+- `Colorless Menu Bar` (on Windows, `Colorless Icons`) in the menu shows what's
+  playing in white or black, instead of in red or a mixtape's color
+
+## Changed
+
+- Clicking `1` or `2` while it plays stops it, and a right-click opens the player:
+  these were the other way around
+- The help screen says who made the original app
+
+## Fixed
+
+- Playing another show from the archive could leave the window empty until the app
+  was reloaded
+
 # [0.4.2]
 
 ## Changed

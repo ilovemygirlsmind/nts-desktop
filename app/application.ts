@@ -26,6 +26,7 @@ import * as credentials from "./credentials"
 import * as history from "./history"
 import { type LiveTrack, NTSLiveTracks } from "./live-tracks"
 import { isOpenAtLogin, setOpenAtLogin } from "./login-item"
+import { MacUpdates } from "./mac-updates"
 import * as preferences from "./preferences"
 import { show } from "./show"
 import {
@@ -48,8 +49,10 @@ import {
 } from "./windows"
 
 import channelOnePlaying from "../logos/channel-1-playing.png"
+import channelOneSolid from "../logos/channel-1-solid.png"
 import channelOne from "../logos/channel-1.png"
 import channelTwoPlaying from "../logos/channel-2-playing.png"
+import channelTwoSolid from "../logos/channel-2-solid.png"
 import channelTwo from "../logos/channel-2.png"
 import menubarBadgeOne from "../logos/menu-badge-1.png"
 import menubarBadgeTwo from "../logos/menu-badge-2.png"
@@ -97,6 +100,8 @@ export class NTSApplication {
 	// The optional one-click play buttons for the live channels.
 	channelTrays: Partial<Record<Live, Tray>> = {}
 	channelButtons: ChannelButtons = "tray"
+	/** Whether what's playing shows in the bar's own ink instead of in colour. */
+	colorless = false
 	window: BrowserWindow
 	tray: Tray
 	evts: EventEmitter
@@ -115,8 +120,8 @@ export class NTSApplication {
 	/** On Windows, the song has a strip of its own instead. */
 	songStrip: SongStrip | null = null
 	songStripPlace: StripPlace | null = null
-	/** Windows: installs new versions by itself. */
-	updates: Updates | null = null
+	/** Windows installs new versions by itself, the Mac says when there is one. */
+	updates: Updates | MacUpdates | null = null
 
 	constructor(production: boolean) {
 		this.window = makeWindow()
@@ -189,6 +194,11 @@ export class NTSApplication {
 		nativeTheme.on("updated", () => this.redrawIcons())
 		if (isWindows) {
 			this.initWindows()
+		} else if (process.platform === "darwin" && this.production) {
+			this.updates = new MacUpdates((message, onClick) =>
+				this.showNotification(message, onClick),
+			)
+			this.updates.start()
 		}
 		ipcMain.on("chat", (_evt: IpcMainEvent, channel: number) =>
 			this.openChat(channel),
@@ -207,6 +217,7 @@ export class NTSApplication {
 		globalShortcut.register(TOGGLE_SHORTCUT, () => this.toggle())
 
 		const prefs = await preferences.read()
+		this.colorless = prefs.colorless === true
 		if (prefs.menuBarButtons === false) {
 			this.channelButtons = "hidden"
 		} else if (isWindows && prefs.stripButtons) {
@@ -686,9 +697,10 @@ export class NTSApplication {
 		const live = (channel: Live) => {
 			const playing = this.playing === channel
 			return {
-				image: channelImage(channel, playing).toDataURL(),
+				image: channelImage(channel, playing, this.colorless).toDataURL(),
 				color: null,
 				playing,
+				colorless: this.colorless,
 				title: channelHint(channel, playing),
 			}
 		}
@@ -713,8 +725,9 @@ export class NTSApplication {
 			: "click to play, right-click for the logo"
 		return {
 			image: dial.icon,
-			color: dial.color,
+			color: this.colorless ? "white" : dial.color,
 			playing,
+			colorless: this.colorless,
 			title: `${dial.title}: ${hint}, scroll to change`,
 			disc: true,
 		}
@@ -899,6 +912,14 @@ export class NTSApplication {
 		await this.syncPreferences()
 	}
 
+	async setColorless(on: boolean) {
+		this.colorless = on
+		this.updateChannelButtons()
+		this.updateIcon()
+		await this.storePreferences({ colorless: on })
+		await this.syncPreferences()
+	}
+
 	async setSongShorten(on: boolean) {
 		this.songShorten = on
 		this.updateSong()
@@ -955,7 +976,7 @@ export class NTSApplication {
 			showBadge
 				? isWindows
 					? // No room for a badge: the red 1 or 2 takes the logo's place.
-						channelIcon(this.playing === 1 ? 1 : 2, true)
+						channelIcon(this.playing === 1 ? 1 : 2, true, this.colorless)
 					: makeBadgeIcon(this.playing === 1 ? menubarBadgeOne : menubarBadgeTwo)
 				: makeIcon(),
 		)
@@ -965,23 +986,25 @@ export class NTSApplication {
 	 * The NTS logo with the playing mixtape's disc before the N: its icon in
 	 * white on a disc of its card's colour (see drawLogoBadge). A coloured
 	 * image can't be a template image (macOS inks those itself), so the
-	 * letters are drawn in the menu bar's own ink, black or white.
+	 * letters are drawn in the menu bar's own ink, black or white. Without
+	 * colour it is one, so it always matches the rest of the menu bar.
 	 */
 	async drawMixtapeBadge(
 		mixtape: { icon: string; color: string },
 		playing: boolean,
 		drawing: number,
 	) {
+		const color = playing && !this.colorless ? mixtape.color : null
 		const ink = isWindows
 			? taskbarInk()
-			: nativeTheme.shouldUseDarkColors
+			: color && nativeTheme.shouldUseDarkColors
 				? "white"
 				: "black"
 		const logo = logoAlpha()
 		let url: string | null = null
 		try {
 			url = await this.window.webContents.executeJavaScript(
-				`(${drawLogoBadge.toString()})(${JSON.stringify(logo)}, ${JSON.stringify(mixtape.icon)}, ${JSON.stringify(playing ? mixtape.color : null)}, ${JSON.stringify(ink)})`,
+				`(${drawLogoBadge.toString()})(${JSON.stringify(logo)}, ${JSON.stringify(mixtape.icon)}, ${JSON.stringify(color)}, ${JSON.stringify(ink)}, ${playing})`,
 			)
 		} catch {
 			// Couldn't draw it: the plain logo below.
@@ -1003,6 +1026,7 @@ export class NTSApplication {
 		}
 		const image = nativeImage.createEmpty()
 		image.addRepresentation({ scaleFactor: 2, dataURL: url })
+		image.setTemplateImage(color === null)
 		setTrayImage(this.tray, image)
 	}
 
@@ -1100,31 +1124,15 @@ export class NTSApplication {
 		}
 	}
 
-	/**
-	 * While a channel plays (its red dot), a click brings it up and a
-	 * right-click stops it. Otherwise a click plays it and a right-click brings
-	 * it up.
-	 */
+	/** A click on a channel's button plays it, or stops it while it's red. */
 	clickChannel(channel: Live) {
-		if (this.playing !== channel) {
-			this.playChannel(channel)
-		} else {
-			this.clickPlaying(channel)
-		}
+		this.playChannel(channel)
 	}
 
+	/** A right-click brings the channel up, playing or not, or puts it away. */
 	rightClickChannel(channel: Live) {
-		if (this.playing === channel) {
-			this.playChannel(channel)
-		} else {
-			this.showChannel(channel)
-		}
-	}
-
-	/** A click on the button of what's playing. */
-	clickPlaying(channel: Live) {
 		if (this.isOpen()) {
-			// The window scrolls back to the photo, or closes if it is already
+			// The window goes to the channel's photo, or closes if it is already
 			// there (it knows which).
 			this.window.webContents.send("channel-click", channel)
 		} else if (this.clickCloses()) {
@@ -1141,8 +1149,8 @@ export class NTSApplication {
 			if (this.channelTrays[channel]) {
 				continue
 			}
-			const tray = new Tray(channelIcon(channel, false))
-			setTrayImage(tray, channelIcon(channel, false))
+			const tray = new Tray(channelIcon(channel, false, this.colorless))
+			setTrayImage(tray, channelIcon(channel, false, this.colorless))
 			tray.setIgnoreDoubleClickEvents(true)
 			this.watchTray(tray)
 			tray.on("click", () => this.clickChannel(channel))
@@ -1164,9 +1172,9 @@ export class NTSApplication {
 			const tray = this.channelTrays[channel]
 			const playing = this.playing === channel
 			if (tray) {
-				setTrayImage(tray, channelIcon(channel, playing))
+				setTrayImage(tray, channelIcon(channel, playing, this.colorless))
 			}
-			// What a click and a right-click do depends on whether it plays.
+			// What a click does depends on whether it plays.
 			tray?.setToolTip(channelHint(channel, playing))
 		}
 	}
@@ -1424,38 +1432,49 @@ function trimmedIcon(
 /**
  * The menu bar's channel buttons (drawn by logos/channel-icons.cjs at 2x). The
  * stopped icon is a template image that follows the menu bar's light or dark
- * look; the playing one is red.
+ * look. The playing one is red, or colorless: a solid template image.
  */
 /** What a click and a right-click on a channel's button do now. */
 function channelHint(channel: Live, playing: boolean): string {
 	return playing
-		? `NTS ${channel}: click to show, right-click to stop`
+		? `NTS ${channel}: click to stop, right-click to show`
 		: `NTS ${channel}: click to play, right-click to show`
 }
 
-function channelFile(channel: Live, playing: boolean): string {
+function channelFile(channel: Live, playing: boolean, colorless: boolean): string {
 	const files = {
-		1: [channelOne, channelOnePlaying],
-		2: [channelTwo, channelTwoPlaying],
+		1: [channelOne, channelOnePlaying, channelOneSolid],
+		2: [channelTwo, channelTwoPlaying, channelTwoSolid],
 	}
-	return path.resolve(__dirname, files[channel][playing ? 1 : 0])
+	const look = playing ? (colorless ? 2 : 1) : 0
+	return path.resolve(__dirname, files[channel][look])
 }
 
 /** A channel's button as it was drawn: in black, or red while it plays. */
-function channelImage(channel: Live, playing: boolean): NativeImage {
-	return nativeImage.createFromPath(channelFile(channel, playing))
+function channelImage(
+	channel: Live,
+	playing: boolean,
+	colorless: boolean,
+): NativeImage {
+	return nativeImage.createFromPath(channelFile(channel, playing, colorless))
 }
 
-function channelIcon(channel: Live, playing: boolean): NativeImage {
+function channelIcon(
+	channel: Live,
+	playing: boolean,
+	colorless: boolean,
+): NativeImage {
+	const red = playing && !colorless
 	if (isWindows) {
-		return trayIcon(channelImage(channel, playing), playing ? null : taskbarInk())
+		const image = channelImage(channel, playing, colorless)
+		return trayIcon(image, red ? null : taskbarInk())
 	}
 	const icon = nativeImage.createEmpty()
 	icon.addRepresentation({
 		scaleFactor: 2,
-		buffer: readFileSync(channelFile(channel, playing)),
+		buffer: readFileSync(channelFile(channel, playing, colorless)),
 	})
-	icon.setTemplateImage(!playing)
+	icon.setTemplateImage(!red)
 	return icon
 }
 
@@ -1488,13 +1507,15 @@ function logoAlpha() {
  * 1 and 2 buttons, at 2x, as a PNG data URL. The disc is the mixtape's colour
  * with its icon in white, and a gap is cut out of the N around it. The letters are in
  * the given ink. A colour too close to the menu bar's own (like Labyrinth's
- * near black in dark mode) gets a thin ring in the ink.
+ * near black in dark mode) gets a thin ring in the ink. Without a colour, the
+ * disc is solid ink with the icon cut out while it plays, and an outline when not.
  */
 async function drawLogoBadge(
 	logo: { width: number; height: number; alpha: string },
 	icon: string,
 	color: string | null,
 	ink: string,
+	playing: boolean,
 ): Promise<string> {
 	let iconImage: HTMLImageElement | null = null
 	try {
@@ -1557,6 +1578,15 @@ async function drawLogoBadge(
 	ctx.arc(cx, cy, cut, 0, Math.PI * 2)
 	ctx.fill()
 	ctx.globalCompositeOperation = "source-over"
+	if (color === null && playing) {
+		ctx.fillStyle = ink
+		ctx.beginPath()
+		ctx.arc(cx, cy, disc, 0, Math.PI * 2)
+		ctx.fill()
+		ctx.globalCompositeOperation = "destination-out"
+		drawIcon(ink)
+		return canvas.toDataURL("image/png")
+	}
 	if (color === null) {
 		// Not playing: an outline in the ink with the icon in the ink, like
 		// the 1 and 2 buttons when they're off.
@@ -2065,6 +2095,12 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 					click: (item) =>
 						void application.setChannelButtons(item.checked ? "tray" : "hidden"),
 				},
+		{
+			label: isWindows ? "Colorless Icons" : "Colorless Menu Bar",
+			type: "checkbox",
+			checked: application.colorless,
+			click: (item) => void application.setColorless(item.checked),
+		},
 		{
 			label: isWindows ? "Show Song Strip" : "Show Song in Menu Bar",
 			type: "checkbox",

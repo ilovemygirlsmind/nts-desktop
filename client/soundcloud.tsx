@@ -41,7 +41,8 @@ export function Soundcloud(props: Props) {
 
 	useEffect(
 		function () {
-			if (!ref.current || !show) {
+			const frame = ref.current
+			if (!frame || !show) {
 				return
 			}
 
@@ -53,7 +54,7 @@ export function Soundcloud(props: Props) {
 			const Events = SC.Widget.Events
 
 			// @ts-expect-error
-			const w = SC.Widget(ref.current)
+			const w = SC.Widget(frame)
 			w.bind(Events.PLAY, onPlay)
 			w.bind(Events.PAUSE, onStop)
 			w.bind(Events.FINISH, onStop)
@@ -77,6 +78,12 @@ export function Soundcloud(props: Props) {
 			})
 
 			return function () {
+				// Playing another show takes this frame off the page, and its
+				// bindings with it. Messaging it then throws, which would take the
+				// whole window down.
+				if (!frame.contentWindow) {
+					return
+				}
 				w.unbind(Events.PLAY)
 				w.unbind(Events.PAUSE)
 				w.unbind(Events.FINISH)

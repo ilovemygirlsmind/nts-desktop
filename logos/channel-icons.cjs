@@ -1,11 +1,12 @@
-// Draws the menu bar's channel buttons, logos/channel-{1,2}[-playing].png, and
-// the NTS logo with a channel badge, logos/menu-badge-{1,2}.png, shown while a
+// Draws the menu bar's channel buttons, logos/channel-{1,2}[-playing|-solid].png,
+// and the NTS logo with a channel badge, logos/menu-badge-{1,2}.png, shown while a
 // channel plays and the buttons are hidden.
 // Run with: ./node_modules/.bin/electron logos/channel-icons.cjs
 //
 // Images are drawn at 2x (retina). The stopped icons are black on transparent
 // and used as macOS template images, so they adapt to light and dark menu
-// bars. The playing icons are red with a white digit.
+// bars. The playing icons are red with a white digit. The solid ones show what's
+// playing without colour: black with the digit cut out, also template images.
 
 const fs = require("node:fs")
 const path = require("node:path")
@@ -23,7 +24,8 @@ const font = fs
 const page = `<html><head><style>
 @font-face { font-family: "Univers"; src: url(data:font/woff2;base64,${font}) format("woff2"); font-weight: bold; }
 </style></head><body><canvas id="c"></canvas><script>
-async function draw(digit, playing) {
+async function draw(digit, look) {
+  const playing = look === "playing", solid = look === "solid"
   await document.fonts.load('bold 30px "Univers"')
   const px = ${SIZE} * 2
   const c = document.getElementById("c"); c.width = px; c.height = px
@@ -32,6 +34,8 @@ async function draw(digit, playing) {
   ctx.beginPath(); ctx.arc(px / 2, px / 2, r, 0, Math.PI * 2)
   if (playing) {
     ctx.fillStyle = "${RED}"; ctx.fill()
+  } else if (solid) {
+    ctx.fillStyle = "black"; ctx.fill()
   } else {
     ctx.lineWidth = 2.6; ctx.strokeStyle = "black"; ctx.stroke()
   }
@@ -61,6 +65,7 @@ async function draw(digit, playing) {
     // Tint the measured glyph white.
     gx.globalCompositeOperation = "source-in"; gx.fillStyle = "white"; gx.fillRect(0, 0, px, px)
   }
+  if (solid) ctx.globalCompositeOperation = "destination-out"
   ctx.drawImage(g, dx, dy)
   ctx.restore()
   return c.toDataURL("image/png")
@@ -114,13 +119,13 @@ app.whenReady().then(async () => {
 	const win = new BrowserWindow({ show: false })
 	await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(page)}`)
 	for (const digit of ["1", "2"]) {
-		for (const playing of [false, true]) {
+		for (const look of ["stopped", "playing", "solid"]) {
 			const url = await win.webContents.executeJavaScript(
-				`draw("${digit}", ${playing})`,
+				`draw("${digit}", "${look}")`,
 			)
 			const file = path.join(
 				__dirname,
-				`channel-${digit}${playing ? "-playing" : ""}.png`,
+				`channel-${digit}${look === "stopped" ? "" : `-${look}`}.png`,
 			)
 			fs.writeFileSync(file, Buffer.from(url.split(",")[1], "base64"))
 			console.log("wrote", path.relative(process.cwd(), file))

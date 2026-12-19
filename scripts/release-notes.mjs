@@ -31,4 +31,4 @@ ${changes}
 
 **Windows:** already have it? It updates itself, or pick **Check for Updates** from the NTS icon's menu. Otherwise download and run \`NTS-Desktop-Setup-${version}.exe\`. The app isn't signed, so Windows may warn about it: choose **More info > Run anyway**.
 
-**Mac:** download \`NTS-Desktop-${version}.dmg\`, open it and drag the app to Applications, replacing the old one. The app isn't signed by an Apple developer, so the first time macOS stops it: choose **Open Anyway** under Privacy & Security in System Settings. The Mac app doesn't update itself.`)
+**Mac:** download \`NTS-Desktop-${version}.dmg\`, open it and drag the app to Applications, replacing the old one. The app isn't signed by an Apple developer, so the first time macOS stops it: choose **Open Anyway** under Privacy & Security in System Settings. The app tells you when there's a new version to download.`)
