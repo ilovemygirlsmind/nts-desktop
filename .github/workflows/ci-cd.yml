@@ -1,178 +1,120 @@
 name: CI/CD
+
+# Every push is checked and built for Mac and Windows; the installers are on the
+# run's page for two weeks. A version tag also makes a draft release with both.
+# See "Releasing" in the README.
 on:
-  pull_request: {}
   push:
     branches:
-      - main
+      - "**"
     tags:
       - v*.*.*
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
-  typecheck:
-    name: Typecheck
+  check:
+    name: Check
     runs-on: ubuntu-latest
     steps:
       - name: Check out
         uses: actions/checkout@v4
-      - name: Read .tool-versions
-        id: versions
-        uses: marocchino/tool-versions-action@v1
-      - uses: pnpm/action-setup@v4
-        name: Install pnpm
-        with:
-          version: ${{ steps.versions.outputs.pnpm }}
-      - name: Set up node
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ steps.versions.outputs.nodejs }}
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+      - name: Check the version and changelog
+        if: startsWith(github.ref, 'refs/tags/')
+        run: node scripts/release-notes.mjs "$GITHUB_REF_NAME"
+      - name: Set up pnpm and node
+        uses: ./.github/actions/setup
       - name: Typecheck
         run: make typecheck
-
-  formatting:
-    name: Formatting
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out
-        uses: actions/checkout@v4
-      - name: Read .tool-versions
-        id: versions
-        uses: marocchino/tool-versions-action@v1
-      - uses: pnpm/action-setup@v4
-        name: Install pnpm
-        with:
-          version: ${{ steps.versions.outputs.pnpm }}
-      - name: Set up node
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ steps.versions.outputs.nodejs }}
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
       - name: Formatting
-        run: make formatting
-
-  lint:
-    name: Lint
-    runs-on: ubuntu-latest
-    steps:
-      - name: Check out
-        uses: actions/checkout@v4
-      - name: Read .tool-versions
-        id: versions
-        uses: marocchino/tool-versions-action@v1
-      - uses: pnpm/action-setup@v4
-        name: Install pnpm
-        with:
-          version: ${{ steps.versions.outputs.pnpm }}
-      - name: Set up node
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ steps.versions.outputs.nodejs }}
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
+        if: always()
+        run: make formatting CI=1
       - name: Lint
-        run: make lint
+        if: always()
+        run: make lint CI=1
 
   build:
-    name: Build
-    runs-on: ubuntu-latest
+    name: Build for ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac
+            os: macos-latest
+            run: make build app
+            files: bundle/NTS-Desktop-*.dmg
+          - name: Windows
+            os: windows-latest
+            run: node scripts/build-windows.mjs
+            files: |
+              bundle/NTS-Desktop-Setup-*.exe
+              bundle/NTS-Desktop-Setup-*.exe.blockmap
+              bundle/latest.yml
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Check out
         uses: actions/checkout@v4
-      - name: Read .tool-versions
-        id: versions
-        uses: marocchino/tool-versions-action@v1
-      - uses: pnpm/action-setup@v4
-        name: Install pnpm
-        with:
-          version: ${{ steps.versions.outputs.pnpm }}
-      - name: Unlock .env
-        uses: sliteteam/github-action-git-crypt-unlock@1.2.0
+      - name: Set up pnpm and node
+        uses: ./.github/actions/setup
+      - name: Add the Firebase config
+        shell: bash
         env:
-          GIT_CRYPT_KEY: ${{ secrets.GIT_CRYPT_KEY }}
-      - name: Set up node
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ steps.versions.outputs.nodejs }}
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Set version
-        if: startsWith(github.ref, 'refs/tags/')
-        run: pnpm version --no-git-tag-version --new-version "${GITHUB_REF:11}"
-      - name: Build renderer
-        run: make build packages
-        env:
-          NODE_OPTIONS: --openssl-legacy-provider
-      - name: Upload dist
+          CONFIG: ${{ secrets.FIREBASE_CONFIG }}
+        run: |
+          if [ -n "$CONFIG" ]; then
+            printf '%s' "$CONFIG" > firebase.config.json
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            echo "::error::A release needs the FIREBASE_CONFIG secret, or live tracklists won't work"
+            exit 1
+          else
+            echo "::warning::No FIREBASE_CONFIG secret: building without live tracklists"
+          fi
+      - name: Build
+        run: ${{ matrix.run }}
+      - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: dist
-          path: dist
-
-  bundle:
-    name: Bundle
-    runs-on: macos-latest
-    needs:
-      - build
-    steps:
-      - name: Check out
-        uses: actions/checkout@v4
-      - name: Read .tool-versions
-        id: versions
-        uses: marocchino/tool-versions-action@v1
-      - uses: pnpm/action-setup@v4
-        name: Install pnpm
-        with:
-          version: ${{ steps.versions.outputs.pnpm }}
-      - name: Set up node
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ steps.versions.outputs.nodejs }}
-          cache: pnpm
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      - name: Set version
-        if: startsWith(github.ref, 'refs/tags/')
-        run: pnpm version --no-git-tag-version --new-version "${GITHUB_REF:11}"
-      - name: Download dist
-        uses: actions/download-artifact@v4
-        with:
-          name: dist
-          path: dist
-      - name: Build Electron app
-        run: make app
-      - name: Upload bundle
-        uses: actions/upload-artifact@v4
-        with:
-          name: bundle
-          path: bundle
+          name: ${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 14
 
   release:
-    name: Release
+    name: Draft release
     needs:
-      - typecheck
-      - formatting
-      - lint
-      - bundle
-    runs-on: macos-latest
+      - check
+      - build
     if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Check out
         uses: actions/checkout@v4
-      - name: Download app
+      - name: Download the installers
         uses: actions/download-artifact@v4
         with:
-          name: bundle
-          path: bundle
-      - name: Release
-        uses: softprops/action-gh-release@v1
-        with:
-          files: bundle/NTS Desktop-*.dmg
-          generate_release_notes: true
-          fail_on_unmatched_files: true
+          path: files
+          merge-multiple: true
+      # The Windows app finds updates through latest.yml, so a release without
+      # any of these files would break updating.
+      - name: Make the draft
         env:
-          GITHUB_TOKEN: ${{ secrets.github_token }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          grep -qx "version: $version" files/latest.yml
+          node scripts/release-notes.mjs "$GITHUB_REF_NAME" > notes.md
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "NTS Desktop $version" --notes-file notes.md \
+            "files/NTS-Desktop-$version.dmg" \
+            "files/NTS-Desktop-Setup-$version.exe" \
+            "files/NTS-Desktop-Setup-$version.exe.blockmap" \
+            files/latest.yml

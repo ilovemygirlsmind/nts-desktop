@@ -108,7 +108,7 @@ buttons out of the tray. They stay when nothing plays.
 
 ## Installation
 
-Go to the [Releases Page](https://github.com/romeovs/nts-desktop/releases) and
+Go to the [Releases Page](https://github.com/ilovemygirlsmind/nts-desktop/releases) and
 fetch the `.dmg` file from the latest release.
 
 Open the disk image and drag the `NTS Desktop` app to `Applications` and open
@@ -141,11 +141,28 @@ Update` in the NTS icon's menu.
 
 #### Releasing
 
-1. Raise `version` in `package.json` and add to the changelog.
-2. Run `node scripts/build-windows.mjs`.
-3. Make a GitHub release tagged `v<version>` (not a draft or pre-release) with
-   three files from `bundle/`: `NTS-Desktop-Setup-<version>.exe`, its `.blockmap`
-   and `latest.yml`. Without `latest.yml`, nobody gets the update.
+The Mac and Windows versions share one version number and one release. GitHub
+builds both, so a release can be made from any computer:
+
+1. Raise `version` in `package.json`, add that version to `CHANGELOG.md`, and push
+   to `main`.
+2. Tag it and push the tag: `git tag v<version>`, then `git push origin v<version>`.
+3. GitHub builds both installers and puts them in a draft release, with the notes
+   from the changelog. Try them, then press `Publish release`. That's when Windows
+   users get the update.
+
+Keep all of the draft's files: without `latest.yml`, nobody on Windows gets the
+update.
+
+The builds need the Firebase config for live tracklists. Set it once, from a folder
+that has `firebase.config.json`:
+
+```
+gh secret set FIREBASE_CONFIG -R ilovemygirlsmind/nts-desktop < firebase.config.json
+```
+
+Every other push is built too, without a release. The installers are at the bottom of
+the run's page, under `Actions` on GitHub.
 
 ### Linux
 

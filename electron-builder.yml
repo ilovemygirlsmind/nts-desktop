@@ -5,6 +5,8 @@ directories:
   app: dist
   output: bundle
 
+afterPack: scripts/sign-mac.cjs
+
 mac:
   icon: app/icon.icns
   category: public.app-category.music
@@ -18,6 +20,9 @@ mac:
   fileAssociations:
     ext: webloc
     role: Viewer
+
+dmg:
+  artifactName: NTS-Desktop-${version}.${ext}
 
 win:
   icon: app/icon-windows.png

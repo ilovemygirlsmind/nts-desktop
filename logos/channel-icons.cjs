@@ -14,9 +14,7 @@ const { app, BrowserWindow } = require("electron")
 const SIZE = 19 // points; the image is drawn at twice this
 const RED = "#e8231c"
 
-const logo = fs
-	.readFileSync(path.join(__dirname, "menu.png"))
-	.toString("base64")
+const logo = fs.readFileSync(path.join(__dirname, "menu.png")).toString("base64")
 
 const font = fs
 	.readFileSync(path.join(__dirname, "../font/UniversCondensed.bold.woff2"))
