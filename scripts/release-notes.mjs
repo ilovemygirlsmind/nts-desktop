@@ -23,7 +23,9 @@ if (!changes) {
 	process.exit(1)
 }
 
-console.log(`${changes}
+console.log(`*This is a fork of [NTS Desktop](https://github.com/romeovs/nts-desktop), designed and built by [Romeo Van Snick](https://github.com/romeovs), after an idea from [nts-desktop-app](https://github.com/tedigc/nts-desktop-app) by [tedigc](https://github.com/tedigc).*
+
+${changes}
 
 ## Installing
 

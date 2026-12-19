@@ -13,6 +13,10 @@ export function Help(props: Props) {
 	const { hide } = props
 	return (
 		<div className={classnames(css.help, hide && css.hide)}>
+			<p className={css.credit}>
+				NTS Desktop was designed and built by Romeo Van Snick, after an idea from
+				nts-desktop-app by tedigc. This is a fork of Romeo's app with some additions.
+			</p>
 			<p>
 				Press {isWindows ? "Control-Alt-N" : "Control-N"} from anywhere to open or
 				close this window.

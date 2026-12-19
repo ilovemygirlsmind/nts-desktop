@@ -2,9 +2,20 @@
 
 # NTS Desktop
 
-[![CI/CD](https://github.com/romeovs/nts-desktop/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/romeovs/nts-desktop/actions/workflows/ci-cd.yml)
-
 An unofficial desktop app for NTS built in Electron.
+
+> [!IMPORTANT]
+> **This is a fork. I didn't design or create the original app.**
+>
+> - **[NTS Desktop](https://github.com/romeovs/nts-desktop)** was designed and built
+>   by **[Romeo Van Snick](https://github.com/romeovs)**. This version is built on
+>   that code.
+> - **[nts-desktop-app](https://github.com/tedigc/nts-desktop-app)** by
+>   **[tedigc](https://github.com/tedigc)** came first, and gave Romeo the main idea.
+>
+> This fork adds a Windows version, the Infinite Mixtapes, and more controls in the
+> menu bar. If something in it is broken, please [report it
+> here](https://github.com/ilovemygirlsmind/nts-desktop/issues), not to them.
 
 ## How to use it on Windows
 
@@ -202,9 +213,15 @@ make build app
 
 The app will now be in `bundle/mac-universal/NTS Desktop.app`.
 
-## Acknowledgement
+## Credits
 
-The main idea for the app came from the excellent
-[nts-desktop-app](https://github.com/tedigc/nts-desktop-app), the implementation
-of which is way simpler and more elegant, but lacks some of the features I
-wanted.
+- **[Romeo Van Snick](https://github.com/romeovs)** designed and built the original
+  [NTS Desktop](https://github.com/romeovs/nts-desktop), which this is a fork of.
+- **[tedigc](https://github.com/tedigc)** made
+  [nts-desktop-app](https://github.com/tedigc/nts-desktop-app), where the main idea
+  came from. In Romeo's words, its implementation "is way simpler and more elegant".
+- **[ilovemygirlsmind](https://github.com/ilovemygirlsmind)** maintains this fork and
+  its additions.
+
+NTS Desktop is released under the [MIT license](./LICENSE), copyright Romeo Van Snick.
+It isn't affiliated with NTS.
