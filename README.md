@@ -9,9 +9,11 @@ Click `1` or `2` and it plays. No browser tab, no window in the way.
 
 **[Download for Mac and Windows](https://github.com/ilovemygirlsmind/nts-sidekick/releases/latest)**
 
-<p><img src="./screens/readme-menu-bar.gif" width="830" alt="Clicking 1, then 2, in the Mac's menu bar. The channel turns red and the song playing shows next to it." /></p>
-
-<p><img src="./screens/readme-taskbar.gif" width="830" alt="The same in the Windows taskbar, with the song playing in a box above the clock." /></p>
+<p>
+<img src="./screens/readme-menu-bar.gif" width="49%" alt="Clicking 1, then 2, in the Mac's menu bar. The channel turns red and the song playing shows next to it." />
+<img src="./screens/readme-taskbar.gif" width="49%" alt="The same in the Windows taskbar, with the song playing in a box above the clock." />
+<img src="./screens/readme-nts-icon.webp" width="98.5%" alt="Clicking the NTS icon in the Mac's menu bar opens the player below it, and clicking it again closes it." />
+</p>
 
 </div>
 
@@ -26,19 +28,19 @@ Click `1` or `2` and it plays. No browser tab, no window in the way.
 ## What it does
 
 <p align="center">
-<img src="./screens/readme-player.webp" width="32%" alt="Swiping sideways from NTS 1 to NTS 2 and the Infinite Mixtapes" />
-<img src="./screens/readme-mixtapes.webp" width="32%" alt="Scrolling to turn the dial through the Infinite Mixtapes" />
-<img src="./screens/readme-tracklist.webp" width="32%" alt="Swiping up on a show from the archive for its tracklist" />
+<img src="./screens/readme-channels.webp" width="32%" alt="Swiping sideways from NTS 1 to NTS 2 and the Infinite Mixtapes" />
+<img src="./screens/readme-tracklist.webp" width="32%" alt="Swiping up on NTS 1 for the song playing and the ones before it" />
+<img src="./screens/readme-mixtapes.webp" width="32%" alt="Turning the dial through the Infinite Mixtapes" />
 </p>
 
-- **Live radio.** Click `1` or `2` to play, and again to stop. Right-click to open the
-  player, and swipe sideways to switch channels.
-- **Infinite Mixtapes.** Open the player, go to the third card and scroll to turn the
-  dial.
+- **Live radio.** Click `1` or `2` to play, and again to stop. Click the NTS logo to open
+  the player, and swipe sideways to switch channels.
+- **The tracklist.** Swipe up in the player for the song playing and the ones before it.
+  The song can sit in the menu bar or above the taskbar too. On live radio, this needs an
+  [NTS Supporter](https://www.nts.live/supporters) account.
+- **Infinite Mixtapes.** Swipe to the third card and scroll to turn the dial.
 - **The archive.** Drag a show's link from [nts.live](https://www.nts.live) onto the
-  player. Swipe up for the tracklist.
-- **The song playing.** See it in the menu bar or above the taskbar, and click it for
-  the tracklist. This needs an [NTS Supporter](https://www.nts.live/supporters) account.
+  player.
 
 Everything else is in the NTS logo's right-click menu.
 
