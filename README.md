@@ -17,7 +17,7 @@ NTS lives in the system tray, next to the clock. Windows hides new tray icons
 behind the `^` arrow, so drag `1`, `2` and the NTS logo onto the taskbar to keep them
 in view.
 
-<img src="./screens/windows-live.png" width="400" alt="The player showing NTS 2, above the song and the 1, 2 and NTS buttons" />
+<img src="./screens/windows-taskbar.png" width="500" alt="The 1, 2 and NTS icons in the taskbar, with what's playing and the player above them" />
 
 ### Listen live
 
@@ -34,9 +34,12 @@ in view.
 ### Tune the Infinite Mixtapes
 
 Open the player and go to the third card. Scroll to turn the dial, one mixtape per
-click of the wheel, and it plays once you stop.
+click of the wheel, and it plays once you stop. While a mixtape plays, its icon takes
+the place of the NTS logo in the taskbar. Right-click it to stop.
 
 <img src="./screens/windows-mixtapes.gif" width="400" alt="Turning the dial from Poolside to 4 to the Floor" />
+
+<img src="./screens/windows-taskbar-mixtape.png" width="350" alt="The Poolside mixtape in the taskbar, in place of the NTS logo" />
 
 ### Play a show from the archive
 
@@ -49,7 +52,9 @@ show for its controls and tracklist.
 ### Keep the buttons in the corner
 
 Right-click the NTS logo and pick `Channel Buttons > Below the Song` to move the
-buttons out of the tray, as in the pictures here. They stay when nothing plays.
+buttons out of the tray. They stay when nothing plays.
+
+<img src="./screens/windows-live.png" width="400" alt="The player showing NTS 2, above the song and the 1, 2 and NTS buttons" />
 
 <img src="./screens/windows-buttons.png" width="520" alt="The buttons with nothing playing, with NTS 1 playing and with a mixtape playing" />
 
