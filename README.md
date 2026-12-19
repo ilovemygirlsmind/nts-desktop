@@ -6,7 +6,73 @@
 
 An unofficial desktop app for NTS built in Electron.
 
-## Usage
+## How to use it on Windows
+
+**[Download the latest version](https://github.com/ilovemygirlsmind/nts-desktop/releases/latest)**,
+run `NTS-Desktop-Setup-<version>.exe`, and NTS opens. The app isn't signed, so
+Windows may warn about it: choose `More info > Run anyway`. After that it updates
+itself.
+
+NTS lives in the system tray, next to the clock. Windows hides new tray icons
+behind the `^` arrow, so drag `1`, `2` and the NTS logo onto the taskbar to keep them
+in view.
+
+<img src="./screens/windows-live.png" width="400" alt="The player showing NTS 2, above the song and the 1, 2 and NTS buttons" />
+
+### Listen live
+
+- Click `1` or `2` to play that channel, and click it again to open the player.
+  Right-click it to stop.
+- The box in the corner shows what's playing. Click it for the tracklist,
+  right-click it to find the song on Spotify, YouTube or Bandcamp, or drag it
+  anywhere.
+- Song names and live tracklists need an [NTS
+  Supporter](https://www.nts.live/supporters) login: right-click the NTS logo and
+  pick `Log in to get live tracks...`. Without one, the box shows the name of the
+  show.
+
+### Tune the Infinite Mixtapes
+
+Open the player and go to the third card. Scroll to turn the dial, one mixtape per
+click of the wheel, and it plays once you stop.
+
+<img src="./screens/windows-mixtapes.gif" width="400" alt="Turning the dial from Poolside to 4 to the Floor" />
+
+### Play a show from the archive
+
+Copy the link of a show on [nts.live](https://www.nts.live), right-click the NTS logo
+and pick `Play Copied Show Link`. Or drag the link onto the player. Scroll down on the
+show for its controls and tracklist.
+
+<img src="./screens/windows-archive.png" width="700" alt="A show from the archive, and its tracklist" />
+
+### Keep the buttons in the corner
+
+Right-click the NTS logo and pick `Channel Buttons > Below the Song` to move the
+buttons out of the tray, as in the pictures here. They stay when nothing plays.
+
+<img src="./screens/windows-buttons.png" width="520" alt="The buttons with nothing playing, with NTS 1 playing and with a mixtape playing" />
+
+- The NTS logo opens the player, and a right-click opens the menu.
+- Scroll over the logo to change mixtapes. While one plays, the logo shows it, and a
+  right-click stops it.
+
+### Shortcuts
+
+| Press | To |
+| --- | --- |
+| `ctrl + alt + N` | Open or close the player, from anywhere |
+| `←` `→` | Switch between channels. Dragging a card or `shift` + scroll works too |
+| `space` | Play or stop |
+| `1` `2` | Play or stop that channel |
+| `↑` `↓` | Turn the dial on the mixtapes, or change the volume elsewhere |
+| `+` `-` | Change the volume |
+| `T` | Open the tracklist |
+| `C` | Open the chat |
+| `esc` | Close the tracklist, then the player |
+| `ctrl + Q` | Quit |
+
+## How to use it on a Mac
 
 - Click the NTS logo in the menubar to open the player.
 - Use the left and right buttons on the player to navigate between channels. You
@@ -54,27 +120,12 @@ System Preferences > Security & Privacy > General > Open Anyway
 
 ### Windows
 
-Run `NTS-Desktop-Setup-<version>.exe`. The app isn't signed, so Windows may warn
-about it: choose `More info > Run anyway`.
+See [How to use it on Windows](#how-to-use-it-on-windows). A few more details:
 
-The app lives in the system tray. Windows 11 hides new tray icons behind the `^`
-arrow: drag them onto the taskbar to keep them in view. It works as on macOS, but:
-
-- `ctrl + alt + N` opens NTS Desktop, as `ctrl + N` is taken on Windows.
-- Drag a card left or right to move between channels, or hold `shift` and
-  scroll, if you have no trackpad to swipe on.
-- `ctrl + R` refreshes the app and `ctrl + Q` quits it.
-- The song playing is in a small strip over the tray, as the tray has no room for
-  text. Click it for the tracklist, right-click it for options, and drag it
-  anywhere. Over a taskbar that hides itself, it drops into the corner while the
-  taskbar is away. `Show Song Strip` in the NTS icon's menu turns it on or off.
-- The 1 and 2 buttons can sit below the song instead of in the tray: pick
-  `Channel Buttons > Below the Song` in the NTS icon's menu. They stay when nothing
-  plays, and come with the NTS logo, which works as in the Mac's menu bar: click it
-  to open the app, right-click it for the menu. While a mixtape plays it shows the
-  mixtape, and a right-click stops that. Scroll over it to change mixtapes.
-- To play an archive show, copy its link and pick `Play Copied Show Link` from the
-  right-click menu, or drop the link or a `.url` file on the window.
+- `ctrl + R` refreshes the app.
+- Over a taskbar that hides itself, the song drops into the corner while the taskbar
+  is away. `Show Song Strip` in the NTS icon's menu turns it on or off.
+- A `.url` file dropped on the window plays that show too.
 
 To build it, run `pnpm install` (with the pnpm version in `.tool-versions`) and
 `node scripts/build-windows.mjs`. The installer ends up in `bundle/`.
