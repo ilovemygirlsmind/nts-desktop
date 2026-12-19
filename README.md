@@ -2,7 +2,19 @@
 
 # NTS Desktop
 
-An unofficial desktop app for NTS built in Electron.
+[NTS Radio](https://www.nts.live) in your menu bar or taskbar. Click `1` or `2` and
+it plays, without a browser tab or a window in the way. The NTS logo opens the player,
+with the Infinite Mixtapes and shows from the archive.
+
+**On a Mac**
+
+<img src="./screens/top-mac.png" width="435" alt="The 1, 2 and NTS icons in the Mac's menu bar, with NTS 2 playing" />
+
+**On Windows**
+
+<img src="./screens/top-windows.png" width="435" alt="The 1, 2 and NTS icons in the Windows taskbar, with NTS 2 playing" />
+
+Free and unofficial: it isn't made by NTS.
 
 > [!IMPORTANT]
 > **This is a fork. I didn't design or create the original app.**
@@ -71,12 +83,6 @@ buttons out of the tray. They stay when nothing plays.
 - Scroll over the logo to change mixtapes. While one plays, the logo shows it, and a
   right-click stops it.
 
-### Do without the colors
-
-Right-click the NTS logo and pick `Colorless Icons`. What's playing then shows as a
-solid white circle, instead of in red or a mixtape's color. On a light taskbar, it's
-black.
-
 ### Shortcuts
 
 | Press | To |
@@ -134,14 +140,6 @@ player. `.webloc` files work too. Scroll down on the show for its controls and
 tracklist, and click a track to copy it.
 
 <img src="./screens/mac-archive.png" width="700" alt="A show from the archive, and its tracklist" />
-
-### Do without the colors
-
-Right-click the NTS logo and pick `Colorless Menu Bar`. What's playing then shows as a
-solid white circle, instead of in red or a mixtape's color. On a light menu bar, it's
-black.
-
-<img src="./screens/mac-colorless.png" width="400" alt="The menu bar without colors, with NTS 2 playing and with a mixtape playing" />
 
 ### Shortcuts
 

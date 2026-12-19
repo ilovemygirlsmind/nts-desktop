@@ -3,3 +3,4 @@ screens/*.png filter=lfs diff=lfs merge=lfs -text
 .env filter=git-crypt diff=git-crypt
 # Kept as plain files, so a computer without git-lfs can update them.
 screens/mac-* -filter -diff -merge -text
+screens/top-* -filter -diff -merge -text
