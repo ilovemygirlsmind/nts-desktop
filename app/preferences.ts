@@ -3,6 +3,7 @@ import path from "node:path"
 import { app } from "electron"
 
 import type { StripPlace } from "./song-strip"
+import type { TrackService } from "./track-services"
 
 export type Preferences = {
 	volume: number
@@ -26,6 +27,14 @@ export type Preferences = {
 	songStyle?: "micro" | "univers" | "line"
 	/** Windows: where the song strip was dragged to, if it was. */
 	songStripPlace?: StripPlace
+	/** Show the song's cover in the tracklist's Now playing. */
+	tracklistCover?: boolean
+	/** Show the song's cover with it in the menu bar, or on Windows its strip. */
+	songCover?: boolean
+	/** The services with a button on each track in the tracklist. */
+	trackShortcuts?: TrackService[]
+	/** All services, in the order they were dragged into. */
+	trackServiceOrder?: TrackService[]
 }
 
 const defaults = {

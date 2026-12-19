@@ -71,6 +71,9 @@ const page = `<!doctype html>
 	#song { flex: none; display: flex; align-items: center; justify-content: center; }
 	#row { flex: none; display: flex; width: ${ROW.width}px; height: ${ROW.height}px; margin-top: auto; }
 	#row div { flex: 1; display: flex; align-items: center; justify-content: center; }
+	#cover { flex: none; align-self: stretch; aspect-ratio: 1; object-fit: cover; }
+	#cover.stale { opacity: 0.4; }
+	#text { margin: auto; }
 	#song:hover, #row div:hover { background: #262626; }
 	#row img { width: 22px; height: 22px; }
 	/* The logo and the idle 1 and 2 are drawn in black. */
@@ -80,7 +83,7 @@ const page = `<!doctype html>
 	#row .disc img { width: 14px; height: 14px; }
 	#row div:not(.disc) span img { width: 24px; height: auto; }
 </style>
-<div id="song"><img alt=""></div>
+<div id="song"><img id="cover" alt="" hidden><img id="text" alt=""></div>
 <div id="row">
 	<div data-button="1"><img alt="1"></div>
 	<div data-button="2"><img alt="2"></div>
@@ -93,8 +96,12 @@ const page = `<!doctype html>
 		document.body.className = state.align
 		song.hidden = !state.song
 		if (state.song) {
-			const { url, width, height, title, box } = state.song
-			const image = song.firstElementChild
+			const { url, width, height, title, box, cover, stale } = state.song
+			const sleeve = document.getElementById("cover")
+			sleeve.hidden = !cover
+			sleeve.classList.toggle("stale", stale)
+			if (cover && sleeve.src !== cover) sleeve.src = cover
+			const image = document.getElementById("text")
 			image.src = url
 			image.style.width = width + "px"
 			image.style.height = height + "px"
@@ -170,6 +177,9 @@ type Song = {
 	width: number
 	height: number
 	title: string
+	/** Its cover, on the left of the box and as tall. */
+	cover: string | null
+	stale: boolean
 	/** The box around it. */
 	box: { width: number; height: number }
 }
@@ -276,12 +286,15 @@ export class SongStrip {
 		url: string,
 		image: { width: number; height: number },
 		title: string,
+		cover: string | null = null,
+		stale = false,
 	) {
+		const height = Math.ceil(image.height) + PADDING.y * 2
 		const box = {
-			width: Math.ceil(image.width) + PADDING.x * 2,
-			height: Math.ceil(image.height) + PADDING.y * 2,
+			width: Math.ceil(image.width) + PADDING.x * 2 + (cover ? height : 0),
+			height,
 		}
-		this.song = { url, ...image, title, box }
+		this.song = { url, ...image, title, cover, stale, box }
 		await this.arrange()
 	}
 

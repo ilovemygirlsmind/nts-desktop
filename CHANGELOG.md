@@ -9,7 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Added
 
-- `Find on Apple Music`, next to Spotify and the others in the menu
+- Right-click a track in the tracklist to pick which music services have a button
+  there, and drag them into order: up to three of Spotify, Apple Music, YouTube,
+  YouTube Music, SoundCloud, Bandcamp and Discogs
+- `Cover Art` in the menu shows the song's cover in the tracklist, and with the song in
+  the menu bar or (on Windows) above the taskbar. It's off until you turn it on, as it
+  looks songs up on Deezer and MusicBrainz, and on Discogs if you add your own token
+- `Find on Apple Music`, `YouTube Music` and `SoundCloud`, next to Spotify and the others
+  in the menu
 - `Open Shop...` in the menu opens the NTS shop
 
 ## Changed

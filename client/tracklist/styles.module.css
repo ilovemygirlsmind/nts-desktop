@@ -1,8 +1,23 @@
 /* Now playing: the current track, pinned at the top of the panel. */
 .now {
+	display: flex;
+	gap: 0.6rem;
 	padding: 0.5rem 0.5rem 0.6rem;
 	background: white;
 	color: black;
+}
+
+/* As tall as the text next to it, so the panel doesn't move when it arrives. */
+.cover {
+	flex-shrink: 0;
+	align-self: center;
+	width: 3.35rem;
+	height: 3.35rem;
+}
+
+.nowText {
+	flex: 1;
+	min-width: 0;
 }
 
 .label {
@@ -146,7 +161,7 @@
 	white-space: nowrap;
 }
 
-/* Spotify and YouTube buttons. In the list they appear when hovering a row. */
+/* The music services' buttons. In the list they appear when hovering a row. */
 .services {
 	--ink: white;
 	--ground: black;
@@ -165,59 +180,12 @@
 	outline: none;
 }
 
-/*
- * Outline icons that fill in on hover: the circle or rectangle fills solid and
- * the mark inside turns into a cutout.
- */
-.services svg {
-	display: block;
-	width: 100%;
-	height: 100%;
-	overflow: visible;
-}
-
-.services .shape {
-	fill: transparent;
-	stroke: var(--ink);
-	stroke-width: 1.5;
-	stroke-linejoin: round;
-	transition: fill 150ms;
-}
-
-.services .mark {
-	fill: none;
-	stroke: var(--ink);
-	stroke-width: 1.6;
-	stroke-linecap: round;
-	transition: stroke 150ms;
-}
-
-.services .markFill {
-	fill: var(--ink);
-	stroke: var(--ink);
-	stroke-width: 1;
-	stroke-linejoin: round;
-	transition: fill 150ms, stroke 150ms;
-}
-
-.services button:hover .shape {
-	fill: var(--ink);
-}
-
-.services button:hover .mark {
-	stroke: var(--ground);
-}
-
-.services button:hover .markFill {
-	fill: var(--ground);
-	stroke: var(--ground);
-}
-
 .rowServices {
 	opacity: 0;
 	transition: opacity 150ms;
 }
 
-.track:hover .rowServices {
+.track:hover .rowServices,
+.picking .rowServices {
 	opacity: 1;
 }

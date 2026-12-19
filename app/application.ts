@@ -24,7 +24,10 @@ import serve from "electron-serve"
 
 import { loginLinks } from "~/lib/login"
 
+import { CoverPreview } from "./cover-preview"
+import { type Song, findCover, forgetCovers } from "./covers"
 import * as credentials from "./credentials"
+import * as discogs from "./discogs"
 import * as history from "./history"
 import { type LiveTrack, NTSLiveTracks } from "./live-tracks"
 import { isOpenAtLogin, setOpenAtLogin } from "./login-item"
@@ -37,6 +40,7 @@ import {
 	type StripButtons,
 	type StripPlace,
 } from "./song-strip"
+import { type TrackService, trackServices } from "./track-services"
 import { Updates } from "./updates"
 import {
 	HIDDEN_FLAG,
@@ -68,7 +72,7 @@ const WINDOW_SIZE = { width: 360, height: 270 }
 const TOGGLE_SHORTCUT = isWindows ? "Control+Alt+N" : "Control+N"
 
 export type TrackSearch = {
-	service: "spotify" | "apple-music" | "youtube" | "bandcamp" | "discogs" | "lyrics"
+	service: TrackService | "lyrics"
 	artist: string
 	title: string
 }
@@ -115,6 +119,15 @@ export class NTSApplication {
 	songAlign: "left" | "right" = "right"
 	songShorten = false
 	songStyle: SongStyle = "univers"
+	/** Whether covers show in the tracklist, and with the song outside of it. */
+	tracklistCover = false
+	songCover = false
+	/** The cover of the song outside the window, once found, and whose it is. */
+	cover: string | null = null
+	coverSong: string | null = null
+	/** Mac: the cover's own menu bar item, as the song's has no colours. */
+	coverTray: Tray | null = null
+	coverPreview = new CoverPreview()
 	// The song last shown, so a notification only fires when it changes.
 	currentSong: string | null = null
 	// The menu bar item showing the current song, when that's switched on.
@@ -186,6 +199,7 @@ export class NTSApplication {
 		ipcMain.on("search-track", (_evt: IpcMainEvent, search: TrackSearch) =>
 			this.searchTrack(search),
 		)
+		ipcMain.handle("cover", (_evt, song: Song) => findCover(song))
 		ipcMain.on(
 			"live-names",
 			(_evt: IpcMainEvent, names: Record<Live, string | null>) => {
@@ -245,6 +259,9 @@ export class NTSApplication {
 		this.songStripPlace = prefs.songStripPlace ?? null
 		this.songAlign = prefs.songAlign === "left" ? "left" : "right"
 		this.songShorten = prefs.songShorten === true
+		this.tracklistCover = prefs.tracklistCover === true
+		this.songCover = prefs.songCover === true
+		await discogs.init()
 		this.songStyle =
 			prefs.songStyle === "micro" || prefs.songStyle === "line"
 				? prefs.songStyle
@@ -570,7 +587,66 @@ export class NTSApplication {
 		)
 	}
 
+	/**
+	 * Looks up the cover of the song shown outside the window, and shows the
+	 * song again once it's there.
+	 */
+	async updateCover() {
+		const track =
+			this.songCover && this.menuBarSong && this.playing !== "show"
+				? this.playingTrack()
+				: null
+		const song = track ? songText(track) : null
+		if (song === this.coverSong) {
+			return
+		}
+		this.coverSong = song
+		this.cover = null
+		if (!track) {
+			return
+		}
+		const cover = await findCover(track)
+		if (cover && song === this.coverSong) {
+			this.cover = cover
+			this.updateSongTray(this.currentSong)
+		}
+	}
+
+	/** Mac: puts the cover next to the song, or takes it away. */
+	updateCoverTray(stale: boolean) {
+		const { cover } = this
+		if (!cover || !this.songTray) {
+			this.coverPreview.hide()
+			this.coverTray?.destroy()
+			this.coverTray = null
+			return
+		}
+		if (!this.coverTray) {
+			const tray = new Tray(nativeImage.createEmpty())
+			tray.setIgnoreDoubleClickEvents(true)
+			this.watchTray(tray)
+			tray.on("click", () => {
+				this.coverPreview.hide()
+				this.handleSongClick(tray)
+			})
+			tray.on("right-click", () => {
+				this.coverPreview.hide()
+				this.close()
+				tray.popUpContextMenu(makeSongMenu(this))
+			})
+			tray.on("mouse-enter", () => {
+				if (this.cover && !this.isOpen()) {
+					this.coverPreview.show(this.cover, tray)
+				}
+			})
+			tray.on("mouse-leave", () => this.coverPreview.hide())
+			this.coverTray = tray
+		}
+		setTrayImage(this.coverTray, coverIcon(cover, stale))
+	}
+
 	updateSongTray(song: string | null) {
+		void this.updateCover()
 		if (isWindows) {
 			this.updateTooltip(song)
 			this.updateSongStrip()
@@ -583,6 +659,7 @@ export class NTSApplication {
 		if (!show) {
 			this.songTray?.destroy()
 			this.songTray = null
+			this.updateCoverTray(false)
 			return
 		}
 		if (!this.songTray) {
@@ -598,6 +675,7 @@ export class NTSApplication {
 		}
 		const track = this.playingTrack()
 		const stale = track?.stale ?? false
+		this.updateCoverTray(stale)
 		if (mixtape) {
 			// The mixtape's track when NTS has one, otherwise "Infinite
 			// Mixtapes" over the mixtape's name. Its icon is on the logo.
@@ -865,6 +943,8 @@ export class NTSApplication {
 			url,
 			{ width: width / display.scaleFactor, height: height / display.scaleFactor },
 			`${lines[0]} – ${lines[1]}`,
+			this.cover,
+			stale,
 		)
 	}
 
@@ -915,6 +995,50 @@ export class NTSApplication {
 				"x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
 			)
 		}
+	}
+
+	async setTracklistCover(on: boolean) {
+		this.tracklistCover = on
+		await this.storePreferences({ tracklistCover: on })
+		await this.syncPreferences()
+	}
+
+	async setSongCover(on: boolean) {
+		this.songCover = on
+		this.updateSong()
+		await this.storePreferences({ songCover: on })
+		await this.syncPreferences()
+	}
+
+	/** Adds the Discogs token on the clipboard, to find more covers. */
+	async addDiscogsToken() {
+		const added = await discogs
+			.setToken(clipboard.readText().trim())
+			.catch(() => false)
+		if (!added) {
+			this.showNotification(
+				"That doesn't look like a Discogs token. Click here to get one, copy it and try again.",
+				() => this.openDiscogsTokens(),
+			)
+			return
+		}
+		this.showNotification("Discogs is now used to find covers too.")
+		this.retryCovers()
+	}
+
+	async removeDiscogsToken() {
+		await discogs.removeToken()
+		this.retryCovers()
+	}
+
+	retryCovers() {
+		forgetCovers()
+		this.coverSong = null
+		this.updateSong()
+	}
+
+	openDiscogsTokens() {
+		shell.openExternal("https://www.discogs.com/settings/developers")
 	}
 
 	async setSongStyle(style: SongStyle) {
@@ -1323,6 +1447,16 @@ export class NTSApplication {
 
 		if (search.service === "apple-music") {
 			shell.openExternal(`https://music.apple.com/search?term=${query}`)
+			return
+		}
+
+		if (search.service === "youtube-music") {
+			shell.openExternal(`https://music.youtube.com/search?q=${query}`)
+			return
+		}
+
+		if (search.service === "soundcloud") {
+			shell.openExternal(`https://soundcloud.com/search/sounds?q=${query}`)
 			return
 		}
 
@@ -1859,6 +1993,63 @@ function setTrayImage(tray: Tray, image: NativeImage) {
 	}
 }
 
+/** The cover as a menu bar item: square, and faded like a stale song's text. */
+function coverIcon(cover: string, stale: boolean): NativeImage {
+	const size = 36
+	const small = nativeImage
+		.createFromDataURL(cover)
+		.resize({ width: size, height: size, quality: "best" })
+	const pixels = small.toBitmap()
+	if (stale) {
+		// Premultiplied, so the colours fade along with the alpha.
+		for (let i = 0; i < pixels.length; i++) {
+			pixels[i] = Math.round(pixels[i] * 0.4)
+		}
+	}
+	return nativeImage.createFromBitmap(pixels, {
+		width: size,
+		height: size,
+		scaleFactor: 2,
+	})
+}
+
+/** Where covers show, and the Discogs token that finds more of them. */
+function coverItems(application: NTSApplication): MenuItemConstructorOptions[] {
+	return [
+		{
+			label: "In the Tracklist",
+			type: "checkbox",
+			checked: application.tracklistCover,
+			click: (item) => void application.setTracklistCover(item.checked),
+		},
+		{
+			label: isWindows ? "In the Song Strip" : "In the Menu Bar",
+			type: "checkbox",
+			enabled: application.menuBarSong,
+			checked: application.songCover,
+			click: (item) => void application.setSongCover(item.checked),
+		},
+		{ type: "separator" },
+		...(discogs.hasToken()
+			? [
+					{
+						label: "Remove Discogs Token",
+						click: () => void application.removeDiscogsToken(),
+					},
+				]
+			: [
+					{
+						label: "Get a Discogs Token...",
+						click: () => application.openDiscogsTokens(),
+					},
+					{
+						label: "Use Copied Discogs Token",
+						click: () => void application.addDiscogsToken(),
+					},
+				]),
+	]
+}
+
 /** How the menu bar song looks: in the song's own menu. */
 function songLookItems(application: NTSApplication): MenuItemConstructorOptions[] {
 	return [
@@ -1940,33 +2131,11 @@ function songItems(application: NTSApplication): MenuItemConstructorOptions[] {
 	const search = (service: TrackSearch["service"]) =>
 		track && application.searchTrack({ service, ...track })
 	return [
-		{
-			label: "Find on Spotify",
+		...trackServices.map(({ id, name }) => ({
+			label: `Find on ${name}`,
 			enabled: Boolean(track),
-			click: () => search("spotify"),
-		},
-		{
-			// Menu only, like Discogs.
-			label: "Find on Apple Music",
-			enabled: Boolean(track),
-			click: () => search("apple-music"),
-		},
-		{
-			label: "Find on YouTube",
-			enabled: Boolean(track),
-			click: () => search("youtube"),
-		},
-		{
-			label: "Find on Bandcamp",
-			enabled: Boolean(track),
-			click: () => search("bandcamp"),
-		},
-		{
-			// Menu only: the window's tracklist keeps its three buttons.
-			label: "Find on Discogs",
-			enabled: Boolean(track),
-			click: () => search("discogs"),
-		},
+			click: () => search(id),
+		})),
 		{ type: "separator" },
 		{
 			// Plain "Artist – Title", ready to paste into a chat.
@@ -2131,6 +2300,10 @@ async function makeMenu(application: NTSApplication): Promise<Menu> {
 			type: "checkbox",
 			checked: application.menuBarSong,
 			click: (item) => void application.setMenuBarSong(item.checked),
+		},
+		{
+			label: "Cover Art",
+			submenu: coverItems(application),
 		},
 		{
 			label: "Notify on New Song",

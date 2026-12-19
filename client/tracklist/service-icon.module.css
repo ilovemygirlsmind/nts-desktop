@@ -1,0 +1,49 @@
+/*
+ * Outline icons that fill in when the button around them is hovered: the circle
+ * or rectangle fills solid and the mark inside turns into a cutout. The colors
+ * come from around it: --ink, and --ground behind it.
+ */
+.icon {
+	display: block;
+	width: 100%;
+	height: 100%;
+	overflow: visible;
+}
+
+.shape {
+	fill: transparent;
+	stroke: var(--ink, white);
+	stroke-width: 1.5;
+	stroke-linejoin: round;
+	transition: fill 150ms;
+}
+
+.mark,
+.line {
+	fill: none;
+	stroke: var(--ink, white);
+	stroke-width: 1.6;
+	stroke-linecap: round;
+	transition: stroke 150ms;
+}
+
+.markFill {
+	fill: var(--ink, white);
+	stroke: var(--ink, white);
+	stroke-width: 1;
+	stroke-linejoin: round;
+	transition: fill 150ms, stroke 150ms;
+}
+
+button:hover > .icon .shape {
+	fill: var(--ink, white);
+}
+
+button:hover > .icon .mark {
+	stroke: var(--ground, black);
+}
+
+button:hover > .icon .markFill {
+	fill: var(--ground, black);
+	stroke: var(--ground, black);
+}
