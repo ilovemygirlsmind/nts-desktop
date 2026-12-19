@@ -1,9 +1,8 @@
-import { type ReactNode, useCallback } from "react"
+import type { ReactNode } from "react"
 
 import type { ShowInfo } from "~/app/show"
 
 import { Controls, formatDuration } from "./controls"
-import { electron } from "./electron"
 import { Sheet } from "./sheet"
 import { Tracklist } from "./tracklist/index"
 
@@ -35,32 +34,9 @@ export function Show(props: Props) {
 		onOpenChange,
 	} = props
 
-	const handleMyNTSClick = useCallback(function () {
-		electron.send("my-nts")
-	}, [])
-	const handleExploreClick = useCallback(function () {
-		electron.send("explore")
-	}, [])
-
+	// The card only appears once an episode is loaded (see app.tsx).
 	if (!show) {
-		return (
-			<div className={css.empty}>
-				<div>
-					<svg viewBox="0 0 24 24">
-						<path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" />
-					</svg>
-					<p>Drop a link on the menu icon to load an episode</p>
-					<div className={css.nav}>
-						<button type="button" onClick={handleMyNTSClick}>
-							My NTS
-						</button>
-						<button type="button" onClick={handleExploreClick}>
-							Explore
-						</button>
-					</div>
-				</div>
-			</div>
-		)
+		return null
 	}
 
 	const { image, name, location, date, tracklist } = show

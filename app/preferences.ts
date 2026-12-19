@@ -2,12 +2,16 @@ import { promises as fs } from "node:fs"
 import path from "node:path"
 import { app } from "electron"
 
+import type { StripPlace } from "./song-strip"
+
 export type Preferences = {
 	volume: number
 	/** The alias of the last selected Infinite Mixtape. */
 	mixtape?: string
 	/** Show the one-click NTS 1 and NTS 2 buttons in the menu bar. */
 	menuBarButtons?: boolean
+	/** Windows: those buttons, and one for the mixtape, are below the song instead. */
+	stripButtons?: boolean
 	/** Show a notification when the playing live channel starts a new song. */
 	notifySongs?: boolean
 	/** Show the playing live channel's current song next to the menu bar logo. */
@@ -18,6 +22,8 @@ export type Preferences = {
 	songShorten?: boolean
 	/** How the menu bar song is set: two lines in NTS caps (default), two lines, or one line. */
 	songStyle?: "micro" | "univers" | "line"
+	/** Windows: where the song strip was dragged to, if it was. */
+	songStripPlace?: StripPlace
 }
 
 const defaults = {

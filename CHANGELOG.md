@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+# [0.4.2]
+
+## Changed
+
+- The mixtape button below the song on Windows is now the NTS logo, as in the
+  Mac's menu bar: it opens the app and the menu, and shows the mixtape once one
+  plays
+- The arrows on Windows only show near the sides of the window, as on the Mac
+
+# [0.4.1]
+
+## Changed
+
+- On Windows, one click on the notification about an update installs it and
+  restarts, also while it's still downloading
+
+# [0.4.0]
+
+## Added
+
+- On Windows, the 1 and 2 buttons can sit below the song instead of in the tray,
+  with one for the Infinite Mixtapes: pick `Channel Buttons` in the menu
+
+# [0.3.1]
+
+## Changed
+
+- On Windows, one click of the mouse wheel turns the mixtape dial one notch,
+  whatever the mouse's scroll speed
+
+# [0.3.0]
+
+## Added
+
+- A Windows version, with a strip for the song playing and automatic updates
+- A knob to turn the Infinite Mixtapes, and the mixtape's disc on the logo
+- Drop an episode link or `.webloc` file anywhere on the window
+
 # [0.2.1]
 
 ## Added

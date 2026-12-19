@@ -61,7 +61,12 @@ export function useSwipe(handlers: Handlers) {
 		}
 
 		function handle(evt: WheelEvent) {
-			if (Math.abs(evt.deltaX) <= Math.abs(evt.deltaY)) {
+			// A mouse wheel turned with shift held counts as sideways. macOS turns
+			// it into that itself; Windows leaves it as an up or down scroll.
+			const sideways = evt.shiftKey && evt.deltaX === 0
+			const deltaX = sideways ? evt.deltaY : evt.deltaX
+			const deltaY = sideways ? 0 : evt.deltaY
+			if (Math.abs(deltaX) <= Math.abs(deltaY)) {
 				return
 			}
 
@@ -72,11 +77,11 @@ export function useSwipe(handlers: Handlers) {
 			}
 			timer = setTimeout(reset, QUIET_MS)
 
-			const speed = Math.abs(evt.deltaX)
+			const speed = Math.abs(deltaX)
 			rises = speed > last ? rises + 1 : 0
 			last = speed
 			if (fired && speed >= MIN_SPEED) {
-				const reversed = Math.sign(evt.deltaX) !== sign && rises >= 2
+				const reversed = Math.sign(deltaX) !== sign && rises >= 2
 				const settled = lowest <= peak * SETTLED
 				const rising = settled && rises >= RISING_EVENTS && speed >= lowest * RISE
 				const apart = evt.timeStamp - firedAt >= MIN_GAP_MS
@@ -92,7 +97,7 @@ export function useSwipe(handlers: Handlers) {
 				return
 			}
 
-			distance += evt.deltaX
+			distance += deltaX
 			if (Math.abs(distance) < THRESHOLD) {
 				return
 			}

@@ -87,7 +87,6 @@ export function Channel(props: Props) {
 					<span className={css.panelName}>{name}</span>
 				</>
 			}
-			tab={`${tracklist.length} ${tracklist.length === 1 ? "track" : "tracks"}`}
 			panel={
 				tracklist.length > 0 ? (
 					<Tracklist

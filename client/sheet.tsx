@@ -10,8 +10,8 @@ type Props = {
 	title: ReactNode
 	/** The panel's content, or null when there is nothing to show. */
 	panel: ReactNode | null
-	/** Label for the tab on the front that opens the panel. */
-	tab: string
+	/** Label for a tab on the front that opens the panel; none without. */
+	tab?: string
 	open: boolean
 	onOpenChange: (open: boolean) => void
 	/** Buttons in the card's top right corner, which scroll away with it. */
@@ -78,7 +78,7 @@ export function Sheet(props: Props) {
 			<div className={css.front}>
 				{front}
 				{corner}
-				{hasPanel && (
+				{hasPanel && tab && (
 					<button
 						type="button"
 						className={classnames(css.tab, open && css.hidden)}

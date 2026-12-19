@@ -1,10 +1,18 @@
-import { Children, useEffect, useState } from "react"
+import { Children, Fragment, useEffect, useRef, useState } from "react"
+
+import { isWindows } from "./electron"
+import { useDrag } from "./lib/use-drag"
+
 import css from "./slider.module.css"
 
 type SliderProps = {
 	index: number
-	children: React.ReactElement[]
+	// Cards left out (null or false) take no room.
+	children: React.ReactNode
 	animate: boolean
+	/** Pulling a card to the left or right. */
+	onNext: () => void
+	onPrev: () => void
 }
 
 function direction(
@@ -42,8 +50,12 @@ function diff(dir: "prev" | "next" | null) {
 const time = 400
 
 export function Slider(props: SliderProps) {
-	const { index, children, animate } = props
-	const len = Children.count(children)
+	const { index, children, animate, onNext, onPrev } = props
+	const ref = useRef<HTMLDivElement>(null)
+	// Macs have their trackpad to swipe on.
+	useDrag(ref, { enabled: isWindows, duration: time, onNext, onPrev })
+	const slides = Children.toArray(children)
+	const len = slides.length
 	const [state, setState] = useState({
 		animate,
 		index,
@@ -80,10 +92,10 @@ export function Slider(props: SliderProps) {
 	}
 
 	return (
-		<div className={css.slider} style={style}>
-			{children}
-			{children}
-			{children}
+		<div ref={ref} className={css.slider} style={style}>
+			{[0, 1, 2].map((copy) => (
+				<Fragment key={copy}>{slides}</Fragment>
+			))}
 		</div>
 	)
 }

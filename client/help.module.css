@@ -12,6 +12,9 @@
 	font-size: 0.75rem;
 	padding: 0.5rem;
 	overflow-y: auto;
+	/* Windows shows its scrollbar all the time: keep it slim and dark. */
+	scrollbar-width: thin;
+	color-scheme: dark;
 
 	z-index: 1001;
 }

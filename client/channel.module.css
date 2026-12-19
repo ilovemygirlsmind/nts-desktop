@@ -104,8 +104,8 @@
 
 .footer {
 	position: absolute;
-	/* Clear of the tracklist tab at the bottom edge. */
-	bottom: 1.9rem;
+	/* The same distance from the corner as the header is from the top. */
+	bottom: 0.5rem;
 	left: 0.5rem;
 	right: 0.5rem;
 }
