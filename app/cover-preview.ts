@@ -39,7 +39,7 @@ export class CoverPreview {
 		this.window = window
 		window.setIgnoreMouseEvents(true)
 		window.setAlwaysOnTop(true, "pop-up-menu")
-		const page = `<body style="margin:0"><img src="${cover}" style="display:block;width:100vw;height:100vh;border-radius:2px">`
+		const page = `<body style="margin:0"><img src="${cover}" style="display:block;width:100vw;height:100vh;border-radius:3px">`
 		await window
 			.loadURL(`data:text/html,${encodeURIComponent(page)}`)
 			.catch(() => {})

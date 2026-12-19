@@ -9,7 +9,7 @@ import {
 	type MenuItemConstructorOptions,
 	type NativeImage,
 	Notification,
-	Tray,
+	type Tray,
 	app,
 	clipboard,
 	dialog,
@@ -32,6 +32,7 @@ import * as history from "./history"
 import { type LiveTrack, NTSLiveTracks } from "./live-tracks"
 import { isOpenAtLogin, setOpenAtLogin } from "./login-item"
 import { MacUpdates } from "./mac-updates"
+import { menuBarPlaces } from "./menu-bar-places"
 import * as preferences from "./preferences"
 import { show } from "./show"
 import {
@@ -237,7 +238,10 @@ export class NTSApplication {
 		app.on("open-file", (_evt: IpcMainEvent, filename: string) =>
 			this.openFile(filename),
 		)
-		app.on("will-quit", () => globalShortcut.unregisterAll())
+		app.on("will-quit", () => {
+			globalShortcut.unregisterAll()
+			menuBarPlaces.save()
+		})
 		app.on("activate", () => this.open())
 
 		globalShortcut.register(TOGGLE_SHORTCUT, () => this.toggle())
@@ -617,12 +621,14 @@ export class NTSApplication {
 		const { cover } = this
 		if (!cover || !this.songTray) {
 			this.coverPreview.hide()
-			this.coverTray?.destroy()
+			if (this.coverTray) {
+				menuBarPlaces.remove("cover", this.coverTray)
+			}
 			this.coverTray = null
 			return
 		}
 		if (!this.coverTray) {
-			const tray = new Tray(nativeImage.createEmpty())
+			const tray = menuBarPlaces.add("cover", nativeImage.createEmpty())
 			tray.setIgnoreDoubleClickEvents(true)
 			this.watchTray(tray)
 			tray.on("click", () => {
@@ -657,13 +663,15 @@ export class NTSApplication {
 			this.menuBarSong &&
 			(this.playing === 1 || this.playing === 2 || mixtape !== null)
 		if (!show) {
-			this.songTray?.destroy()
+			if (this.songTray) {
+				menuBarPlaces.remove("song", this.songTray)
+			}
 			this.songTray = null
 			this.updateCoverTray(false)
 			return
 		}
 		if (!this.songTray) {
-			const tray = new Tray(nativeImage.createEmpty())
+			const tray = menuBarPlaces.add("song", nativeImage.createEmpty())
 			tray.setIgnoreDoubleClickEvents(true)
 			this.watchTray(tray)
 			tray.on("click", () => this.handleSongClick(tray))
@@ -1285,7 +1293,10 @@ export class NTSApplication {
 			if (this.channelTrays[channel]) {
 				continue
 			}
-			const tray = new Tray(channelIcon(channel, false, this.colorless))
+			const tray = menuBarPlaces.add(
+				`${channel}`,
+				channelIcon(channel, false, this.colorless),
+			)
 			setTrayImage(tray, channelIcon(channel, false, this.colorless))
 			tray.setIgnoreDoubleClickEvents(true)
 			this.watchTray(tray)
@@ -1298,7 +1309,10 @@ export class NTSApplication {
 
 	hideChannelButtons() {
 		for (const channel of [1, 2] as const) {
-			this.channelTrays[channel]?.destroy()
+			const tray = this.channelTrays[channel]
+			if (tray) {
+				menuBarPlaces.remove(`${channel}`, tray)
+			}
 			delete this.channelTrays[channel]
 		}
 	}
@@ -1457,6 +1471,11 @@ export class NTSApplication {
 
 		if (search.service === "soundcloud") {
 			shell.openExternal(`https://soundcloud.com/search/sounds?q=${query}`)
+			return
+		}
+
+		if (search.service === "whosampled") {
+			shell.openExternal(`https://www.whosampled.com/search/?q=${query}`)
 			return
 		}
 
@@ -1964,7 +1983,7 @@ function truncate(text: string, max: number): string {
 }
 
 function makeTray(): Tray {
-	const tray = new Tray(makeIcon())
+	const tray = menuBarPlaces.add("logo", makeIcon())
 	setTrayImage(tray, makeIcon())
 	tray.setIgnoreDoubleClickEvents(true)
 	return tray

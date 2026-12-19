@@ -58,6 +58,8 @@ const icons: Record<TrackService, ReactNode> = {
 			<circle className={css.markFill} cx="12" cy="12" r="0.6" />
 		</>
 	),
+	// The arrow from one record to the other.
+	whosampled: <path className={css.shape} d="M2 8.2h10.6v-4L22 12l-9.4 7.8v-4H2z" />,
 }
 
 export function ServiceIcon(props: { service: TrackService }) {

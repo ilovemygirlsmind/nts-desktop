@@ -7,6 +7,7 @@ export const trackServices = [
 	{ id: "soundcloud", name: "SoundCloud" },
 	{ id: "bandcamp", name: "Bandcamp" },
 	{ id: "discogs", name: "Discogs" },
+	{ id: "whosampled", name: "WhoSampled" },
 ] as const
 
 export type TrackService = (typeof trackServices)[number]["id"]

@@ -7,11 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 # [Unreleased]
 
+## Added
+
+- WhoSampled is one of the services to find a song on, to see what it samples
+
 ## Changed
 
 - Picking which music services have a button in the tracklist is simpler: right-click a
   track and click their icons. The buttons are in the order you pick them, and with three
   picked, another one takes the last place
+
+## Fixed
+
+- On a Mac, the cover, the song, `1` and `2` stay where you drag them in the menu bar.
+  The cover moved back with every new song
 
 # [0.5.1]
 
