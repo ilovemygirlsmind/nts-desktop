@@ -8,8 +8,8 @@ plays. No browser tab, no window in the way.
 > [!NOTE]
 > This is a fork of [NTS Desktop](https://github.com/romeovs/nts-desktop), designed and
 > built by **[Romeo Van Snick](https://github.com/romeovs)** after an idea from
-> **[tedigc](https://github.com/tedigc)**. I didn't create the original. Something broken
-> here? [Tell me](https://github.com/ilovemygirlsmind/nts-sidekick/issues), not them.
+> **[tedigc](https://github.com/tedigc)**. I didn't create the original. If you run into a
+> bug in this version, please [report it here](https://github.com/ilovemygirlsmind/nts-sidekick/issues).
 
 ## Mac
 
