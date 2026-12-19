@@ -57,8 +57,6 @@ export function App() {
 	const [route, setRoute] = useState<"app" | "login">("app")
 
 	useEvent("login", () => setRoute("login"), [setRoute])
-	useEvent("close", () => setRoute("app"), [setRoute])
-
 	const handleLoginClose = useCallback(function () {
 		setRoute("app")
 	}, [])

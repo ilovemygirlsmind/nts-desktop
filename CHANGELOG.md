@@ -21,11 +21,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clicking `1` or `2` while it plays stops it, and a right-click opens the player:
   these were the other way around
 - The help screen says who made the original app
+- The login screen says what logging in is for, whether it worked and what went wrong
 
 ## Fixed
 
 - Playing another show from the archive could leave the window empty until the app
   was reloaded
+- The app didn't start without a connection, or after changing your NTS password, if
+  you were logged in
+- Songs only showed up after a restart if you logged in while a channel played
 
 # [0.4.2]
 

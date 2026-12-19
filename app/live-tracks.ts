@@ -1,14 +1,12 @@
 import { type IpcMainInvokeEvent, type WebContents, ipcMain } from "electron"
-import { type FirebaseOptions, initializeApp } from "firebase/app"
-import {
-	type UserCredential,
-	getAuth,
-	signInWithEmailAndPassword,
-} from "firebase/auth"
+import { FirebaseError, type FirebaseOptions, initializeApp } from "firebase/app"
+import { getAuth, signInWithEmailAndPassword, signOut } from "firebase/auth"
 import {
 	type DocumentData,
+	type Firestore,
 	type QuerySnapshot,
 	collection,
+	getDocsFromServer,
 	getFirestore,
 	limit,
 	onSnapshot,
@@ -17,11 +15,15 @@ import {
 	where,
 } from "firebase/firestore"
 
+import type { LoginProblem, LoginResult } from "~/lib/login"
 import { type Stream, pathnameToStream, streamToPathname } from "~/lib/stream"
 
 import * as credentials from "./credentials"
 
 const LIMIT = 15
+
+// How long to wait before trying the saved login again.
+const RETRY_MS = 30 * 1000
 
 // @ts-expect-error
 const config: FirebaseOptions | null = FIREBASE_CONFIG
@@ -41,12 +43,8 @@ export type LiveTrack = {
 
 type Handler = (err: Error | null, res: LiveTrack[] | null) => void
 
-async function liveTracks(stream: 1 | 2 | string, fn: Handler): Promise<() => void> {
-	if (!store) {
-		return () => {}
-	}
-
-	const qry = query(
+function liveTracksQuery(store: Firestore, stream: 1 | 2 | string, count: number) {
+	return query(
 		collection(store, "live_tracks"),
 		// A live channel, or a mixtape's own stream path, like "/mixtape34".
 		where(
@@ -55,8 +53,16 @@ async function liveTracks(stream: 1 | 2 | string, fn: Handler): Promise<() => vo
 			typeof stream === "string" ? stream : streamToPathname(stream),
 		),
 		orderBy("start_time", "desc"),
-		limit(LIMIT),
+		limit(count),
 	)
+}
+
+async function liveTracks(stream: 1 | 2 | string, fn: Handler): Promise<() => void> {
+	if (!store) {
+		return () => {}
+	}
+
+	const qry = liveTracksQuery(store, stream, LIMIT)
 
 	function handleSnapshot(snapshot: QuerySnapshot<DocumentData, DocumentData>) {
 		const res: LiveTrack[] = []
@@ -83,14 +89,16 @@ async function liveTracks(stream: 1 | 2 | string, fn: Handler): Promise<() => vo
 export class NTSLiveTracks {
 	webContents: WebContents
 
-	promises: { [creds: string]: Promise<UserCredential> } = {}
 	unsubscribe: null | (() => void)
 	previous: {
 		stream1: LiveTrack[]
 		stream2: LiveTrack[]
 	}
 
-	creds: any | null
+	creds: credentials.Credentials | null = null
+
+	/** Called when NTS no longer accepts the saved login. */
+	onRejected: (() => void) | null = null
 
 	/** Called with every update, as well as sending it to the window. */
 	onUpdate: ((stream: 1 | 2 | "mixtape", tracks: LiveTrack[]) => void) | null = null
@@ -146,17 +154,21 @@ export class NTSLiveTracks {
 
 	async init() {
 		this.creds = await credentials.read()
-		if (!this.creds) {
-			return
-		}
-
-		await this._auth()
+		// In the background: the app shouldn't wait for it, or need it.
+		void this.restore()
 	}
 
 	async logout() {
 		this.unsubscribe?.()
 		this.creds = null
+		if (auth) {
+			await signOut(auth)
+		}
 		await credentials.clear()
+		// Songs from before shouldn't linger.
+		this.previous = { stream1: [], stream2: [] }
+		this.sync()
+		this.onUpdate?.(1, [])
 	}
 
 	async subscribe() {
@@ -204,39 +216,101 @@ export class NTSLiveTracks {
 		this.webContents.send("live-tracks-2", this.previous.stream2)
 	}
 
-	async _auth() {
-		await this._login(this.creds.email, this.creds.password)
+	/**
+	 * Logs in with the saved login. Without a connection it keeps trying, and
+	 * the app works without live tracks in the meantime.
+	 */
+	async restore() {
+		const creds = this.creds
+		if (!creds || !auth) {
+			return
+		}
+		try {
+			await signInWithEmailAndPassword(auth, creds.email, creds.password)
+		} catch (err) {
+			const reason = problem(err)
+			console.warn("Could not log in with the saved login:", reason)
+			if (this.creds !== creds) {
+				// Logged in or out by hand in the meantime.
+				return
+			}
+			if (reason === "rejected") {
+				// The password changed, most likely.
+				await this.logout()
+				this.onRejected?.()
+			} else {
+				setTimeout(() => void this.restore(), RETRY_MS)
+			}
+			return
+		}
+		if (this.creds === creds) {
+			this.restart()
+		}
 	}
 
-	async _login(email: string, password: string) {
-		if (!auth) {
-			throw new Error("Live tracklist is not available in this build")
+	/** Listens again: listening from before a login is refused for good. */
+	restart() {
+		if (this.unsubscribe) {
+			this.unsubscribe()
+			void this.subscribe()
 		}
-
-		const key = `${email}:${password}`
-		if (!this.promises[key]) {
-			this.promises[key] = signInWithEmailAndPassword(auth, email, password)
+		const pathname = this.mixtape?.pathname
+		if (pathname) {
+			void this.followMixtape(null).then(() => this.followMixtape(pathname))
 		}
-
-		return this.promises[key]
 	}
 
 	async _handleLogin(
 		_evt: IpcMainInvokeEvent,
 		data: { email: string; password: string },
-	) {
-		const { email, password } = data
-
-		try {
-			await this._login(email, password)
-			await credentials.write({ email, password })
-			this.subscribe()
-			return true
-		} catch (err) {
-			if (err instanceof Error) {
-				throw err
-			}
-			throw new Error("could not log in")
+	): Promise<LoginResult> {
+		if (!auth) {
+			return { ok: false, reason: "unavailable" }
 		}
+		const { email, password } = data
+		try {
+			await signInWithEmailAndPassword(auth, email, password)
+		} catch (err) {
+			return { ok: false, reason: problem(err) }
+		}
+		this.creds = { email, password }
+		await credentials.write(this.creds)
+		this.restart()
+		return { ok: true, supporter: await seesLiveTracks() }
+	}
+}
+
+/** Whether NTS shares live tracks with this account, or null if it can't tell. */
+async function seesLiveTracks(): Promise<boolean | null> {
+	if (!store) {
+		return null
+	}
+	try {
+		await getDocsFromServer(liveTracksQuery(store, 1, 1))
+		return true
+	} catch (err) {
+		return code(err) === "permission-denied" ? false : null
+	}
+}
+
+function code(err: unknown): string {
+	return err instanceof FirebaseError ? err.code : ""
+}
+
+function problem(err: unknown): LoginProblem {
+	switch (code(err)) {
+		case "auth/invalid-credential":
+		case "auth/invalid-login-credentials":
+		case "auth/wrong-password":
+		case "auth/user-not-found":
+		case "auth/invalid-email":
+		case "auth/user-disabled":
+			return "rejected"
+		case "auth/network-request-failed":
+			return "offline"
+		case "auth/too-many-requests":
+			return "wait"
+		default:
+			return "unknown"
 	}
 }

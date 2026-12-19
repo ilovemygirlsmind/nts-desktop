@@ -22,6 +22,8 @@ import {
 } from "electron"
 import serve from "electron-serve"
 
+import { loginLinks } from "~/lib/login"
+
 import * as credentials from "./credentials"
 import * as history from "./history"
 import { type LiveTrack, NTSLiveTracks } from "./live-tracks"
@@ -130,6 +132,11 @@ export class NTSApplication {
 		this.production = production
 		this.liveTracks = new NTSLiveTracks(this.window.webContents)
 		this.liveTracks.onUpdate = () => this.updateSong()
+		this.liveTracks.onRejected = () =>
+			this.showNotification(
+				"NTS didn't accept your saved login. Click here to log in again.",
+				() => this.login(),
+			)
 	}
 
 	async init() {
@@ -170,6 +177,11 @@ export class NTSApplication {
 		)
 		ipcMain.on("my-nts", () => this.openMyNTS())
 		ipcMain.on("explore", () => this.openExplore())
+		ipcMain.on("login-link", (_evt: IpcMainEvent, to: keyof typeof loginLinks) => {
+			if (Object.hasOwn(loginLinks, to)) {
+				shell.openExternal(loginLinks[to])
+			}
+		})
 		ipcMain.on("playing", this.handlePlaying.bind(this))
 		ipcMain.on("search-track", (_evt: IpcMainEvent, search: TrackSearch) =>
 			this.searchTrack(search),

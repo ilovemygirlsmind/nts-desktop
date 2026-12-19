@@ -159,8 +159,9 @@ You don't need an account to listen. The names of songs on NTS 1 and 2, and thei
 tracklists, are only for [NTS Supporters](https://www.nts.live/supporters).
 
 If you are one, right-click the NTS logo, pick `Log in to get live tracks...`, and
-fill in the email and password of your NTS account. The app stays logged in, and
-keeps them encrypted on your computer.
+fill in the email and password of your NTS account. The app tells you whether your
+account can see the songs. It stays logged in, and keeps your login encrypted on your
+computer.
 
 ## Installation
 
