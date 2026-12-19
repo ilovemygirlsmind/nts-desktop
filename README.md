@@ -9,11 +9,13 @@ Click `1` or `2` and it plays. No browser tab, no window in the way.
 
 **[Download for Mac and Windows](https://github.com/ilovemygirlsmind/nts-sidekick/releases/latest)**
 
-<p>
-<img src="./screens/readme-menu-bar.gif" width="49%" alt="Clicking 1, then 2, in the Mac's menu bar. The channel turns red and the song playing shows next to it." />
-<img src="./screens/readme-taskbar.gif" width="49%" alt="The same in the Windows taskbar, with the song playing in a box above the clock." />
-<img src="./screens/readme-nts-icon.webp" width="98.5%" alt="Clicking the NTS icon in the Mac's menu bar opens the player below it, and clicking it again closes it." />
-</p>
+### Mac
+
+<img src="./screens/readme-mac.webp" width="830" alt="In the Mac's menu bar, clicking 1 and then 2 plays them, and the song playing shows next to them. Clicking the NTS logo opens the player." />
+
+### Windows
+
+<img src="./screens/readme-windows.webp" width="830" alt="The same in the Windows taskbar, with the song playing in a box above the clock." />
 
 </div>
 
